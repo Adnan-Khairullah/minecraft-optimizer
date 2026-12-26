@@ -1,0 +1,10 @@
+# Built by build.py
+dist/
+__pycache__/
+
+# Backups of real game files from early versions
+backups/
+
+# Local tool settings and secrets
+.claude/
+.env*

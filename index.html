@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minecraft Optimizer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%23373a45' d='M0 0h8v8H0z'/%3E%3Cpath fill='%234fe3e0' d='M1 1h2v2H1zM5 2h2v1H5zM3 5h2v2H3zM6 5h1v1H6z'/%3E%3C/svg%3E">
+<style>
+:root {
+  --rock: #1d1f27; --rock-deep: #15161c; --rock-lit: #2a2d38; --seam: #3a3e4c;
+  --chalk: #eceef4; --dust: #a9aec0;
+  --redstone: #ff5a4d; --gold: #ffc64a; --emerald: #3fe58a; --diamond: #55e6e2; --amethyst: #c08bff; --copper: #ff9a62; --lapis: #7c9cff;
+  --head: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+html { color-scheme: dark; background: var(--rock-deep); }
+body { font: 16px/1.5 "Segoe UI", system-ui, sans-serif; color: var(--chalk); padding-bottom: 110px; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--diamond); outline-offset: 2px; }
+h1, h2, h3 { font-family: var(--head); font-weight: 600; text-wrap: balance; }
+
+/* the wall */
+.wall { position: relative; height: 312px; overflow: hidden; background: #0b0c10; }
+.wall canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.wall .tools { position: absolute; inset: 20px 32px auto; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.wall .tools button { white-space: nowrap; }
+.wall .pick { display: flex; gap: 10px; min-width: 0; margin-right: auto; }
+.wall select, .wall .tools button { height: 42px; padding: 0 14px; background: rgb(21 22 28 / .88); border: 2px solid var(--seam); }
+.wall select { max-width: min(420px, 60vw); }
+.wall option { background: var(--rock); }
+.wall .tools button:hover, .wall select:hover { border-color: var(--dust); }
+.headline { position: absolute; left: 32px; bottom: 24px; right: 32px; pointer-events: none; text-shadow: 0 2px 0 #0b0c10, 0 0 28px #0b0c10, 0 0 12px #0b0c10; }
+.headline h1 { font-size: clamp(34px, 5vw, 60px); line-height: 1.02; font-stretch: 82%; letter-spacing: -.01em; }
+.headline p { font-size: 18px; margin-top: 8px; color: var(--chalk); }
+
+main { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 44px; padding: 36px 32px; max-width: 1320px; margin: 0 auto; }
+
+/* this PC */
+aside { align-self: start; position: sticky; top: 28px; }
+aside h2, .lane h2 { font-size: 22px; }
+aside dl { margin-top: 14px; }
+aside dt { color: var(--dust); font-size: 14px; }
+aside dd { margin: 0 0 14px; font-size: 16px; line-height: 1.35; }
+.memory { margin-top: 22px; }
+.memory h3 { font-size: 16px; margin-bottom: 10px; }
+.blocks { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.blocks i { aspect-ratio: 1; background: var(--rock-lit); box-shadow: inset 3px 3px 0 #ffffff10, inset -3px -3px 0 #00000040; transition: background .35s steps(4), opacity .35s; }
+.blocks i.game { background: var(--redstone); }
+.blocks i.drop { background: color-mix(in srgb, var(--redstone) 28%, var(--rock-lit)); }
+.memory p { font-size: 14px; color: var(--dust); margin-top: 10px; }
+
+/* findings */
+.lane + .lane { margin-top: 40px; }
+.lane h2 small { font: 400 15px "Segoe UI", sans-serif; color: var(--dust); margin-left: 10px; }
+.lane ul { list-style: none; padding: 0; margin-top: 12px; }
+.row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 4px 16px; padding: 16px; margin-bottom: 6px; background: var(--rock); border-left: 6px solid var(--ore); position: relative; transition: background .15s, opacity .3s; }
+label.row { cursor: pointer; }
+label.row:hover, .row.lit { background: var(--rock-lit); }
+.row.lit { box-shadow: 0 0 34px -6px color-mix(in srgb, var(--ore) 70%, transparent); }
+.row.off { border-left-color: var(--seam); }
+.row.off .orebit { filter: grayscale(1) brightness(.7); }
+.row h3 { font-size: 18px; line-height: 1.3; }
+.row p { color: var(--dust); font-size: 15px; max-width: 72ch; overflow-wrap: anywhere; }
+.row input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.row:has(:focus-visible) { outline: 3px solid var(--diamond); outline-offset: 2px; }
+.orebit { width: 44px; height: 44px; image-rendering: pixelated; }
+.change { text-align: right; font-size: 15px; max-width: 250px; overflow-wrap: anywhere; }
+.change s { color: var(--dust); display: block; }
+.change b { color: var(--ore); font-weight: 600; display: block; }
+.tick { font-size: 14px; color: var(--dust); display: block; margin-top: 6px; }
+.row:not(.off) .tick { color: var(--chalk); }
+
+details { margin-top: 34px; border-top: 2px solid var(--seam); padding-top: 16px; }
+summary { cursor: pointer; font: 600 20px var(--head); }
+details ul { columns: 2; column-gap: 32px; padding: 14px 0 0 20px; }
+details li { break-inside: avoid; padding: 3px 0; color: var(--dust); }
+details li::marker { color: var(--emerald); }
+table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 15px; }
+th { text-align: left; font-weight: 600; color: var(--dust); }
+td, th { padding: 7px 12px 7px 0; border-bottom: 1px solid var(--rock-lit); overflow-wrap: anywhere; vertical-align: top; }
+td.new { color: var(--gold); } td.idle { color: var(--dust); }
+
+/* bottom bar */
+.bar { position: fixed; inset: auto 0 0; background: var(--rock); border-top: 2px solid var(--seam); padding: 16px 32px; display: flex; gap: 14px; align-items: center; z-index: 5; }
+.bar p { flex: 1; min-width: 0; }
+.bar button { height: 48px; padding: 0 22px; border: 0; font: 600 17px var(--head); }
+.go { background: var(--emerald); color: #06210f; box-shadow: inset -4px -4px 0 #0000002e, inset 4px 4px 0 #ffffff45; }
+.go:hover:not(:disabled) { background: #62f3a4; }
+.go:active:not(:disabled) { box-shadow: inset 4px 4px 0 #0000002e, inset -4px -4px 0 #ffffff45; }
+.go:disabled { background: var(--rock-lit); color: var(--dust); cursor: not-allowed; }
+.back { background: transparent; box-shadow: inset 0 0 0 2px var(--seam); }
+.back:hover { box-shadow: inset 0 0 0 2px var(--dust); }
+.warn { color: var(--gold); } .bad { color: var(--redstone); } .fine { color: var(--emerald); }
+[hidden] { display: none !important; }
+
+dialog { background: var(--rock); color: var(--chalk); border: 2px solid var(--seam); padding: 26px; width: min(560px, calc(100vw - 32px)); margin: auto; }
+dialog::backdrop { background: rgb(8 9 12 / .75); }
+dialog h2 { font-size: 24px; margin-bottom: 8px; }
+dialog p { color: var(--dust); } dialog li { color: var(--dust); overflow-wrap: anywhere; }
+dialog input { width: 100%; height: 46px; padding: 0 12px; margin: 16px 0; background: var(--rock-deep); border: 2px solid var(--seam); }
+dialog .acts { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+dialog button { height: 44px; padding: 0 18px; border: 0; font: 600 16px var(--head); }
+
+@media (max-width: 900px) {
+  main { grid-template-columns: minmax(0, 1fr); gap: 32px; padding: 28px 18px; }
+  aside { position: static; }
+  aside dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+  .wall .tools { inset: 14px 18px auto; } .headline { left: 18px; right: 18px; }
+  .bar { padding: 12px 18px; flex-wrap: wrap; } .bar p { flex-basis: 100%; } .bar button { flex: 1; padding: 0 10px; }
+  .row { grid-template-columns: 36px minmax(0, 1fr); } .orebit { width: 36px; height: 36px; }
+  .change { grid-column: 2; text-align: left; max-width: none; }
+  .change s, .change b, .change .tick { display: inline-block; margin: 0 12px 0 0; }
+  details ul { columns: 1; }
+}
+</style>
+</head>
+<body>
+<header class="wall">
+  <canvas id="wall" aria-hidden="true"></canvas>
+  <div class="tools">
+    <div class="pick"><select id="pick" aria-label="Minecraft instance"></select></div>
+    <button id="again">Scan again</button>
+  </div>
+  <div class="headline" aria-live="polite"><h1 id="title">Looking for Minecraft</h1><p id="sub">&nbsp;</p></div>
+</header>
+<main id="main" hidden>
+  <aside id="pc"></aside>
+  <div id="list"></div>
+</main>
+<div class="bar" id="bar" hidden>
+  <p id="note" role="status"></p>
+  <button class="back" id="undo">Undo last changes</button>
+  <button class="go" id="go">Apply</button>
+</div>
+<dialog id="folder"><form method="dialog">
+  <h2>Open another folder</h2>
+  <p>Paste the path of an instance folder, or of the folder that contains <b>mods</b>.</p>
+  <input id="folderPath" aria-label="Folder path" placeholder="C:\Users\you\AppData\Roaming\.minecraft" autocomplete="off">
+  <div class="acts"><button class="back" value="">Cancel</button><button class="go" value="ok">Open folder</button></div>
+</form></dialog>
+<dialog id="report"><form method="dialog"><div id="reportText"></div><div class="acts"><button class="go">Close</button></div></form></dialog>
+
+<script>
+const TOKEN = "__TOKEN__", $ = id => document.getElementById(id);
+const ORES = { "Memory and Java": "redstone", Video: "emerald", "Distant Horizons": "diamond", Mods: "amethyst", Windows: "gold", Logs: "copper", Shaders: "lapis" };
+const css = getComputedStyle(document.documentElement);
+const colour = group => css.getPropertyValue("--" + (ORES[group] || "lapis")).trim();
+let data = null, busy = false, open = [], ticked = new Set(), known = [];
+
+async function api(path, body = {}) {
+  let r;
+  try { r = await fetch("/api/" + path, { method: "POST", headers: { "X-Token": TOKEN }, body: JSON.stringify(body) }); }
+  catch { throw Error("The optimizer has stopped. Close this window and start it again."); }
+  const j = await r.json();
+  if (j.error) throw Error(j.error);
+  return j.ok;
+}
+function el(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids.filter(k => k != null));
+  return e;
+}
+
+/* ---- pixels: every block is an 8x8 tile from a small seeded generator ---- */
+function random(seed) { return () => (seed = Math.imul(seed ^ seed >>> 15, 2246822519) + 0x9e3779b9 | 0, ((seed ^ seed >>> 13) >>> 0) / 4294967296); }
+function rockTile(g, x, y, rnd) {
+  for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
+    const v = 44 + rnd() * 20 + (j % 4 === 0 ? -9 : 0);
+    g.fillStyle = `rgb(${v} ${v + 2} ${v + 12})`; g.fillRect(x + i, y + j, 1, 1);
+  }
+}
+const VEINS = [ // four ore shapes, clusters of 2 to 5 pixels
+  [[1,1],[2,1],[1,2],[5,1],[6,1],[5,2],[6,2],[3,4],[4,4],[3,5],[6,5],[1,6],[2,6]], [[2,1],[3,1],[3,2],[6,2],[6,3],[1,4],[1,5],[2,4],[4,5],[5,5],[5,6],[4,6]],
+  [[4,1],[5,1],[4,2],[1,2],[1,3],[2,3],[6,4],[6,5],[5,4],[2,6],[3,6],[3,5]], [[1,1],[1,2],[4,2],[5,2],[5,3],[4,3],[2,5],[2,4],[1,5],[6,6],[5,6],[6,5]]];
+function oreBits(g, x, y, tone, rnd, big) {
+  VEINS[Math.floor(rnd() * 4)].forEach(([i, j]) => { if (!big && rnd() < .3) return; g.fillStyle = `color-mix(in srgb, ${tone} ${68 + rnd() * 32}%, white ${rnd() < .25 ? 25 : 0}%)`; g.fillRect(x + i, y + j, 1, 1); });
+}
+function oreIcon(group, i) {
+  const c = el("canvas", { className: "orebit", width: 8, height: 8, ariaHidden: "true" }), g = c.getContext("2d"), r = random(i * 97 + 5);
+  rockTile(g, 0, 0, r); oreBits(g, 0, 0, colour(group), r, true);
+  return c;
+}
+
+/* ---- the wall: one ore per finding, lit by a torch at the pointer ---- */
+const wall = { ores: [], bits: [], light: { x: 0, y: 0, tx: 0, ty: 0 }, size: 52 };
+function buildWall() {
+  const c = $("wall"), w = c.clientWidth, h = c.clientHeight, S = wall.size;
+  c.width = w; c.height = h;
+  wall.cols = Math.ceil(w / S); wall.rows = Math.ceil(h / S);
+  const rock = wall.rock = el("canvas", { width: wall.cols * 8, height: wall.rows * 8 }), g = rock.getContext("2d"), r = random(26);
+  for (let y = 0; y < wall.rows; y++) for (let x = 0; x < wall.cols; x++) rockTile(g, x * 8, y * 8, r);
+  wall.ores = [];
+  const items = data ? data.findings : [], taken = new Set(), pr = random(items.length * 31 + 7);
+  // ores sit on the right half, clear of the headline and the buttons
+  const from = Math.floor(wall.cols * (w < 900 ? .1 : .5)), rowsFree = w < 900 ? [1, 2] : [1, 2, 3, 4, 5].filter(y => y < wall.rows);
+  items.forEach((f, n) => {
+    for (let t = 0; t < 200; t++) {
+      const x = from + Math.floor(pr() * (wall.cols - from)), y = rowsFree[Math.floor(pr() * rowsFree.length)], k = x + "," + y;
+      if (taken.has(k)) continue;
+      taken.add(k);
+      const tile = el("canvas", { width: 8, height: 8 }); oreBits(tile.getContext("2d"), 0, 0, colour(f.group), random(n * 97 + 5), f.impact === "high");
+      wall.ores.push({ id: f.id, x, y, tile, tone: colour(f.group), high: f.impact === "high", mined: false }); break;
+    }
+  });
+  wall.light.tx = wall.light.x = w * .74; wall.light.ty = wall.light.y = h * .45;
+  draw(0); if (!wall.on) { wall.on = true; requestAnimationFrame(loop); }
+}
+function draw(t) {
+  const c = $("wall"), g = c.getContext("2d"), S = wall.size, L = wall.light;
+  if (!wall.rock) return;
+  g.imageSmoothingEnabled = false; g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
+  g.drawImage(wall.rock, 0, 0, wall.cols * S, wall.rows * S);
+  for (const o of wall.ores) if (o.mined) { g.fillStyle = "#08090c"; g.fillRect(o.x * S, o.y * S, S, S); g.fillStyle = "#1a1c24"; g.fillRect(o.x * S, o.y * S + S - 7, S, 7); }
+  const flick = Math.sin(t / 170) * 5 + Math.sin(t / 67) * 3, R = Math.max(300, c.width * .27) + flick;
+  const s = g.createRadialGradient(L.x, L.y, 0, L.x, L.y, R);
+  s.addColorStop(0, "rgb(255 176 92 / .28)"); s.addColorStop(.35, "rgb(40 26 18 / .3)"); s.addColorStop(1, "rgb(9 10 14 / .87)");
+  g.fillStyle = s; g.fillRect(0, 0, c.width, c.height);
+  for (const o of wall.ores) {
+    if (o.mined) continue;
+    const x = o.x * S, y = o.y * S, hot = o.id === wall.hot, on = ticked.has(o.id);
+    g.globalCompositeOperation = "lighter";
+    const near = Math.max(0, 1 - Math.hypot(x + S / 2 - L.x, y + S / 2 - L.y) / R), a = (hot ? .6 : o.high ? .3 : .16) + near * .18;
+    const glow = g.createRadialGradient(x + S / 2, y + S / 2, 4, x + S / 2, y + S / 2, S * (hot ? 1.6 : 1.15));
+    glow.addColorStop(0, `color-mix(in srgb, ${o.tone} ${a * 100}%, transparent)`); glow.addColorStop(1, "transparent");
+    g.fillStyle = glow; g.fillRect(x - S, y - S, S * 3, S * 3);
+    g.globalCompositeOperation = "source-over"; g.globalAlpha = hot || on ? 1 : .5;
+    g.drawImage(o.tile, x, y, S, S); g.globalAlpha = 1;
+    if (hot) { g.strokeStyle = "#eceef4"; g.lineWidth = 3; g.strokeRect(x + 1.5, y + 1.5, S - 3, S - 3); }
+  }
+  for (const b of wall.bits) { g.globalAlpha = Math.max(0, b.life); g.fillStyle = b.tone; g.fillRect(b.x, b.y, 7, 7); } g.globalAlpha = 1;
+}
+let last = 0;
+function loop(t) {
+  requestAnimationFrame(loop);
+  if (t - last < 32 || document.hidden || scrollY > 330) return; // about 30 FPS, and only while visible
+  last = t;
+  const L = wall.light; L.x += (L.tx - L.x) * .16; L.y += (L.ty - L.y) * .16;
+  wall.bits = wall.bits.filter(b => (b.x += b.vx, b.y += b.vy += .9, b.life -= .03) > 0);
+  draw(t);
+}
+function mine(ids) {
+  wall.ores.filter(o => ids.has(o.id)).forEach((o, n) => setTimeout(() => {
+    o.mined = true; const S = wall.size;
+    for (let i = 0; i < 16; i++) wall.bits.push({ x: (o.x + Math.random()) * S, y: (o.y + Math.random()) * S, vx: Math.random() * 8 - 4, vy: -Math.random() * 9, life: 1, tone: i % 3 ? o.tone : "#5a5e70" });
+  }, n * 90));
+}
+const oreAt = e => { const b = $("wall").getBoundingClientRect(), S = wall.size; return wall.ores.find(o => !o.mined && o.x === Math.floor((e.clientX - b.left) / S) && o.y === Math.floor((e.clientY - b.top) / S)); };
+$("wall").addEventListener("pointermove", e => {
+  const b = $("wall").getBoundingClientRect(); wall.light.tx = e.clientX - b.left; wall.light.ty = e.clientY - b.top;
+  const o = oreAt(e); hot(o && o.id); $("wall").style.cursor = o ? "pointer" : ""; $("wall").title = o ? data.findings.find(f => f.id === o.id).title : "";
+});
+$("wall").addEventListener("pointerleave", () => hot(null));
+$("wall").addEventListener("click", e => { const o = oreAt(e); if (o) document.querySelector(`[data-id="${CSS.escape(o.id)}"]`).scrollIntoView({ block: "center", behavior: "smooth" }); });
+function hot(id) {
+  if (wall.hot === id) return;
+  wall.hot = id; document.querySelectorAll(".row").forEach(r => r.classList.toggle("lit", r.dataset.id === id));
+}
+let sizing; addEventListener("resize", () => { clearTimeout(sizing); sizing = setTimeout(buildWall, 150); });
+
+/* ---- page ---- */
+function headline(title, sub = "") { $("title").textContent = title; $("sub").textContent = sub; }
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+function showPc() {
+  const p = data.pc, mem = data.findings.find(f => f.id === "java.memory"), gb = s => parseFloat(s) || 0;
+  const total = Math.round(p.ramGb), was = mem ? gb(mem.now) : gb((data.good.find(g => g.startsWith("Memory limit")) || "").replace(/^\D+/, "")), will = mem && ticked.has(mem.id) ? gb(mem.to) : was;
+  const box = el("div", { className: "blocks", role: "img", ariaLabel: `The game may use ${will} of ${total} GB` });
+  for (let i = 1; i <= total; i++) box.append(el("i", { className: i <= Math.round(will) ? "game" : i <= Math.round(was) ? "drop" : "" }));
+  const dl = el("dl"), add = (k, v) => dl.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
+  add("Computer", p.model); add("Processor", `${p.cpu}, ${p.cores} cores`);
+  p.gpus.forEach(g => add(g.integrated ? "Built-in graphics" : "Graphics", g.name + (g.vramGb >= 1 ? `, ${Math.round(g.vramGb)} GB` : "")));
+  add("Minecraft", [data.mc || "Unknown version", data.loader ? `${data.loader[0].toUpperCase() + data.loader.slice(1)} ${data.loaderVersion || ""}` : "no mod loader found"].join(", "));
+  $("pc").replaceChildren(el("h2", { textContent: "This PC" }), dl, was ? el("div", { className: "memory" }, el("h3", { textContent: "Memory the game may use" }), box,
+    el("p", { textContent: will < was ? `${will} of ${total} GB, down from ${was}. The rest stays free for Windows and your other apps.` : `${will} of ${total} GB. One block is 1 GB.` })) : "");
+}
+function row(f, n) {
+  const can = f.kind !== "note", li = el("li"), r = el(can ? "label" : "div", { className: "row" });
+  r.dataset.id = f.id; r.style.setProperty("--ore", colour(f.group));
+  const tick = el("span", { className: "tick" });
+  const paint = () => { r.classList.toggle("off", can && !ticked.has(f.id)); tick.textContent = !can ? "" : ticked.has(f.id) ? "Will apply" : "Skipped"; };
+  if (can) {
+    const box = el("input", { type: "checkbox", checked: ticked.has(f.id), ariaLabel: f.title });
+    box.onchange = () => { ticked[box.checked ? "add" : "delete"](f.id); paint(); showPc(); bar(); };
+    r.append(box);
+  }
+  r.append(oreIcon(f.group, n), el("div", {}, el("h3", { textContent: f.title }), el("p", { textContent: f.why })),
+    el("div", { className: "change" }, f.now ? el(can ? "s" : "span", { textContent: f.now }) : null, f.to ? el("b", { textContent: f.to }) : null, tick));
+  r.onpointerenter = () => hot(f.id); r.onpointerleave = () => hot(null);
+  paint(); li.append(r); return li;
+}
+function showList() {
+  const lanes = [["Biggest gains", "", f => f.on && f.impact === "high"], ["Worth doing", "", f => f.on && f.impact === "med"],
+    ["Small extras", "", f => f.on && f.impact === "low"], ["Your choice", "Not needed for speed, or a trade you should decide", f => f.kind !== "note" && !f.on], ["Only you can do these", "The optimizer doesn't touch Windows or your other files", f => f.kind === "note"]];
+  const out = [];
+  if (data.netError) out.push(el("p", { className: "warn", textContent: data.netError }));
+  for (const [name, hint, test] of lanes) {
+    const items = data.findings.filter(test);
+    if (items.length) out.push(el("section", { className: "lane" }, el("h2", { textContent: name }, el("small", { textContent: hint })), el("ul", {}, ...items.map(f => row(f, data.findings.indexOf(f))))));
+  }
+  if (!out.length) out.push(el("h2", { textContent: "Nothing left to change. This instance is tuned." }));
+  if (data.good.length) out.push(el("details", {}, el("summary", { textContent: `Already good (${data.good.length})` }), el("ul", {}, ...data.good.map(g => el("li", { textContent: g })))));
+  if (data.mods.length) {
+    const body = el("tbody"), old = data.mods.filter(m => m.update).length;
+    [...data.mods].sort((a, b) => !!b.update - !!a.update || a.name.localeCompare(b.name)).forEach(m => body.append(el("tr", {}, el("td", { textContent: m.name }), el("td", { textContent: m.version }),
+      el("td", { className: m.update ? "new" : "idle", textContent: !m.on ? "Turned off" : m.update ? `${m.update.version} is out${m.update.type === "release" ? "" : ` (${m.update.type})`}` : data.netError ? "Not checked" : "Up to date" }))));
+    out.push(el("details", {}, el("summary", { textContent: `Your mods (${data.mods.length}${old ? `, ${plural(old, "update")}` : ""})` }),
+      el("table", {}, el("thead", {}, el("tr", {}, ...["Mod", "Version", "Status"].map(t => el("th", { textContent: t })))), body)));
+  }
+  $("list").replaceChildren(...out);
+}
+function note(text, kind = "") { $("note").textContent = text; $("note").className = kind; }
+function bar() {
+  if (!data) return;
+  $("bar").hidden = false; $("undo").hidden = !data.undo;
+  $("undo").disabled = busy; $("go").disabled = busy || open.length || !ticked.size;
+  $("go").textContent = ticked.size ? `Apply ${plural(ticked.size, "change")}` : "Apply";
+  if (busy) return;
+  if (open.length) note(`Close ${open.join(" and ")} to apply. Open programs would overwrite the changes.`, "warn");
+  else if (ticked.size) note("Ready. Your settings are backed up first.");
+  else note(data.findings.some(f => f.on) ? "Tick a change to apply it." : "Everything recommended is applied.", "fine");
+}
+async function scan(path) {
+  if (busy) return;
+  busy = true; $("again").disabled = $("pick").disabled = true; headline("Scanning mods, settings and logs", "Usually takes a few seconds"); note("Scanning"); bar();
+  try {
+    data = await api("scan", { path });
+    const entry = { name: data.name, path: data.path, mc: data.mc, loader: data.loader, mods: data.mods.filter(m => m.on).length }, at = known.findIndex(i => i.path === data.path);
+    at < 0 ? known.push(entry) : known[at] = entry; fillPick();
+    $("pick").value = data.path;
+    ticked = new Set(data.findings.filter(f => f.on).map(f => f.id));
+    const big = data.findings.filter(f => f.on && f.impact === "high").length, all = ticked.size;
+    headline(all ? `${data.name} can run faster` : `${data.name} is tuned`, `${plural(data.mods.filter(m => m.on).length, "mod")} checked. ${all ? `${plural(all, "change")} ready` + (big ? `, ${big} of them big.` : ".") : "No changes left to make."}`);
+    $("main").hidden = false; showPc(); showList(); buildWall();
+    open = await api("running", { path: data.path });
+  } catch (e) { headline("The scan didn't finish", e.message); if (!data) buildWall(); else $("pick").value = data.path; }
+  busy = false; $("again").disabled = $("pick").disabled = false; bar();
+}
+function report(title, lines, notes) {
+  $("reportText").replaceChildren(el("h2", { textContent: title }), ...lines.map(t => el("p", { textContent: t })), notes.length ? el("ul", {}, ...notes.map(t => el("li", { textContent: t }))) : "");
+  $("report").showModal(); return new Promise(r => $("report").addEventListener("close", r, { once: true }));
+}
+$("go").onclick = async () => {
+  busy = true; bar(); note("Backing up and applying");
+  const poll = setInterval(async () => { try { const t = await api("status"); if (t && busy) note(t); } catch {} }, 700);
+  let done;
+  try { done = await api("apply", { path: data.path, ids: [...ticked] }); } catch (e) { clearInterval(poll); busy = false; bar(); return note(e.message, "bad"); }
+  clearInterval(poll); note("Applied", "fine"); scrollTo({ top: 0, behavior: "smooth" }); mine(new Set(ticked)); headline("Done", "Start Minecraft to feel the difference.");
+  await new Promise(r => setTimeout(r, 1100 + ticked.size * 90));
+  busy = false;
+  await report("Changes applied", [`${plural(done.settings, "setting")} changed and ${plural(done.mods, "mod")} added.`, "Undo puts everything back."], done.notes);
+  scan(data.path);
+};
+$("undo").onclick = async () => {
+  busy = true; bar(); note("Undoing");
+  let done; try { done = await api("undo", { path: data.path }); } catch (e) { busy = false; bar(); return note(e.message, "bad"); }
+  busy = false;
+  await report("Changes undone", [`${plural(done.settings, "value")} put back and ${plural(done.mods, "added mod")} taken out.`], done.notes);
+  scan(data.path);
+};
+$("again").onclick = () => data ? scan(data.path) : start();
+$("pick").onchange = () => { if ($("pick").value !== "+") return scan($("pick").value); $("pick").value = data ? data.path : ""; $("folder").returnValue = ""; $("folder").showModal(); };
+$("folder").addEventListener("close", () => { const p = $("folderPath").value.trim(); if ($("folder").returnValue === "ok" && p) scan(p); });
+$("folderPath").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("folder").close("ok"); } });
+function fillPick() {
+  $("pick").replaceChildren(...known.map(i => el("option", { value: i.path, textContent: `${i.name} (${[i.mc && i.mc !== i.name ? i.mc : "", i.loader, plural(i.mods, "mod")].filter(Boolean).join(", ")})` })), el("option", { value: "+", textContent: "Open another folder" }));
+}
+setInterval(async () => { // notice when the game is closed
+  if (!data || busy || document.hidden) return;
+  try { const now = await api("running", { path: data.path }); if (!busy && now.join() !== open.join()) { open = now; bar(); } } catch (e) { note(e.message, "bad"); $("go").disabled = true; }
+}, 5000);
+async function start() {
+  buildWall();
+  try { known = await api("instances"); } catch (e) { return headline("Can't read your instances", e.message); }
+  fillPick();
+  if (known.length) scan(known[0].path);
+  else { headline("No Minecraft found", "Open the folder that contains your mods."); $("folder").showModal(); }
+}
+start();
+</script>
+</body>
+</html>
