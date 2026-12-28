@@ -204,5 +204,149 @@ class AllVersions(Base):
         self.assertFalse([i for i in f if i.startswith("install.")])
 
 
+class Rules(Base):
+    def test_heap(self):
+        self.assertEqual(o.heap_target(15.7, 65, True), 6144)
+        self.assertEqual(o.heap_target(7.8, 150, True), 3584)
+        self.assertEqual(o.heap_target(63, 10, False), 3072)
+        self.assertGreaterEqual(o.heap_target(3.9, 200, True), 1536)
+
+    def test_which_graphics_are_built_in(self):
+        for name, want in (("Intel(R) UHD Graphics", True), ("Intel(R) Arc(TM) Graphics", True), ("Intel(R) Arc(TM) A770 Graphics", False), ("AMD Radeon(TM) Graphics", True),
+                           ("AMD Radeon 780M Graphics", True), ("AMD Radeon RX 6700M", False), ("AMD Radeon RX 7800 XT", False), ("NVIDIA GeForce GTX 1650", False)):
+            self.assertEqual(o.is_integrated(name), want, name)
+
+    def test_java_flags(self):
+        self.assertIn("ZGenerational", o.java_flags(21, 16, 16, 6144))
+        self.assertNotIn("ZGenerational", o.java_flags(25, 16, 16, 6144))
+        self.assertIn("G1", o.java_flags(21, 8, 16, 4096))
+        self.assertIn("G1", o.java_flags(8, 32, 16, 4096))
+
+    def test_finds_the_expected_changes(self):
+        f = self.ids(self.scan())
+        for want in ("java.memory", "java.gc", "video.enableVsync", "video.maxFps", "dh.radius", "dh.threads"):
+            self.assertIn(want, f)
+        for no in ("video.renderDistance", "video.renderClouds"):
+            self.assertNotIn(no, f)
+
+    def test_test_builds_are_not_ticked(self):
+        self.publish("sodium", jar("sodium"), kind="beta")
+        self.assertFalse(self.ids(self.scan())["install.sodium"]["on"])
+
+    def test_offline_still_scans(self):
+        with mock.patch.object(o, "modrinth", side_effect=urllib.error.URLError("x")):
+            r = self.scan()
+        self.assertIn("Modrinth", r["netError"])
+        self.assertIn("video.enableVsync", self.ids(r))
+
+    def test_a_replaced_jar_is_read_again(self):
+        self.assertEqual(self.scan()["mods"][0]["version"], "1.0")
+        (self.game / "mods/dh.jar").write_bytes(jar("distanthorizons", "2.0.1"))
+        self.assertEqual(self.scan()["mods"][0]["version"], "2.0.1")
+
+    def test_damaged_and_double_jars(self):
+        (self.game / "mods/bad.jar").write_bytes(b"not a zip")
+        (self.game / "mods/dh2.jar").write_bytes(jar("distanthorizons", "2"))
+        f = self.ids(self.scan())
+        self.assertIn("mods.broken.bad.jar", f)
+        self.assertIn("mods.twice.distanthorizons", f)
+
+    def test_folder_that_is_not_minecraft(self):
+        for bad in (self.dir, "relative", self.dir / "nope"):
+            with self.assertRaises(o.UserError):
+                o.open_instance(bad)
+        self.assertEqual(o.open_instance(self.game / "mods")["root"], self.root)
+
+
+class ApplyUndo(Base):
+    def test_apply_then_undo_restores_every_byte(self):
+        self.publish("sodium", jar("sodium"))
+        before = self.tree()
+        r = self.scan()
+        done = o.apply(r, {f["id"] for f in r["findings"]}, lambda t: None)
+        self.assertEqual((done["mods"], done["notes"]), (1, []))
+        self.assertTrue((self.game / "mods/sodium.jar").is_file())
+        cfg = o.read_text(self.root / "instance.cfg")
+        self.assertIn("MaxMemAlloc=4096\n", cfg)
+        self.assertIn('JvmArgs="-XX:+UseZGC', cfg)
+        self.assertFalse([f for f in self.scan()["findings"] if f["kind"] != "note"])  # a second scan is clean
+        o.undo(r["instance"])
+        self.assertEqual(self.tree(), before)
+        with self.assertRaises(o.UserError):
+            o.undo(r["instance"])
+
+    def test_c2me_and_distant_horizons_are_lowered_together(self):
+        (self.game / "mods/c2me.jar").write_bytes(jar("c2me"))
+        self.write(self.game / "config/c2me.toml", 'version = 3\nglobalExecutorParallelism = "default"\n')
+        r = self.scan()
+        o.apply(r, {"dh.threads"}, lambda t: None)
+        self.assertIn("globalExecutorParallelism = 6\n", o.read_text(self.game / "config/c2me.toml"))
+        self.assertIn("\t\tnumberOfThreads = 6\n", o.read_text(self.game / "config/DistantHorizons.toml"))
+        self.assertNotIn("dh.threads", self.ids(self.scan()))
+
+    def test_chunky_is_switched_off_and_back_on(self):
+        (self.game / "mods/Chunky.jar").write_bytes(jar("chunky"))
+        self.assertNotIn("mods.chunky", self.ids(self.scan()))  # only the three together cause it
+        (self.game / "mods/c2me.jar").write_bytes(jar("c2me"))
+        before = self.tree()
+        r = self.scan()
+        o.apply(r, {"mods.chunky"}, lambda t: None)
+        self.assertTrue((self.game / "mods/Chunky.jar.disabled").is_file())
+        self.assertNotIn("mods.chunky", self.ids(self.scan()))
+        o.undo(r["instance"])
+        self.assertEqual(self.tree(), before)
+
+    def test_shader_profile_makes_a_file_and_undo_removes_it(self):
+        (self.game / "mods/iris.jar").write_bytes(jar("iris"))
+        self.write(self.game / "config/iris.properties", "enableShaders=false\nshaderPack=Pack_1.zip\n")
+        (self.game / "shaderpacks").mkdir()
+        with zipfile.ZipFile(self.game / "shaderpacks/Pack_1.zip", "w") as z:
+            z.writestr("shaders/shaders.properties", "profile.LOW=A=1\r\n  profile.MEDIUM  = SHADOW=2 dist=128.0\r\n")
+            z.writestr("shaders/lib/common.glsl", "  #define SHADOW 2 //[1 2 3]\n const float dist = 192.0; //[128.0 192.0]\n")
+        before = self.tree()
+        r = self.scan()
+        o.apply(r, {"iris.profile"}, lambda t: None)
+        self.assertEqual(o.read_text(self.game / "shaderpacks/Pack_1.zip.txt"), "SHADOW=2\ndist=128.0\n")
+        self.assertNotIn("iris.profile", self.ids(self.scan()))
+        # Iris rewrites the file with a date and without values that equal the pack's own
+        self.write(self.game / "shaderpacks/Pack_1.zip.txt", "#Sat Dec 26\r\ndist=128.0\r\n")
+        self.assertNotIn("iris.profile", self.ids(self.scan()))
+        self.assertEqual(o.undo(r["instance"])["notes"], [])
+        self.assertEqual(self.tree(), before)
+
+    def test_undo_keeps_what_you_changed_yourself(self):
+        r = self.scan()
+        o.apply(r, {"video.enableVsync", "video.maxFps"}, lambda t: None)
+        f = self.game / "options.txt"
+        o.write_text(f, o.read_text(f).replace("maxFps:260", "maxFps:120").replace("space", "x"))
+        self.assertEqual(len(o.undo(r["instance"])["notes"]), 1)
+        text = o.read_text(f)
+        self.assertIn("maxFps:120", text)
+        self.assertIn("enableVsync:true", text)
+        self.assertIn("key.keyboard.x", text)
+
+    def test_nothing_changes_while_the_game_is_open(self):
+        r, before, self.busy = self.scan(), self.tree(), ["Minecraft"]
+        with self.assertRaises(o.UserError):
+            o.apply(r, {"video.enableVsync"}, lambda t: None)
+        self.assertEqual(self.tree(), before)
+
+    def test_required_mods_come_along(self):
+        self.publish("lithium", jar("lithium", depends=dict(helper="*")), deps=["helper"])
+        self.publish("helper", jar("helper"))
+        done = o.apply(self.scan(), {"install.lithium"}, lambda t: None)
+        self.assertEqual(done["notes"], [])
+        self.assertTrue((self.game / "mods/helper.jar").is_file())
+
+    def test_clashing_mods_are_refused(self):
+        (self.game / "mods/old.jar").write_bytes(jar("old", breaks=dict(sodium="*")))
+        self.publish("sodium", jar("sodium"))
+        self.publish("lithium", jar("lithium", breaks=dict(old="<2")))
+        self.publish("krypton", jar("krypton", depends=dict(minecraft=">=27")))
+        done = o.apply(self.scan(), {"install.sodium", "install.lithium", "install.krypton"}, lambda t: None)
+        self.assertEqual((done["mods"], len(done["notes"])), (0, 3))
+        self.assertEqual({p.name for p in (self.game / "mods").iterdir()}, {"dh.jar", "old.jar"})
+
+
 if __name__ == "__main__":
     unittest.main()
