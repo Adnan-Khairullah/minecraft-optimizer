@@ -348,5 +348,105 @@ class ApplyUndo(Base):
         self.assertEqual({p.name for p in (self.game / "mods").iterdir()}, {"dh.jar", "old.jar"})
 
 
+class Programs(unittest.TestCase):
+    def test_sees_the_game_only_for_its_own_instance(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("javaw.exe", "prismlauncher.exe"):  # harmless stand-ins: Windows' own ping under another name
+                shutil.copy(Path(os.environ["SystemRoot"]) / "System32/PING.EXE", Path(d) / name)
+            inst = dict(kind="prism", root=Path(d) / "inst \u00e9")
+            other = dict(kind="plain", root=Path(d) / "other")
+            arg = str(inst["root"]).replace("\\", "/") + "/natives"
+            running = [subprocess.Popen([str(Path(d) / n), "-n", "30", "-w", "1", "127.0.0.1", *extra], stdout=subprocess.DEVNULL)
+                       for n, extra in (("prismlauncher.exe", []),)]
+            # ping refuses unknown arguments, so the path goes in as the program's own name
+            running.append(subprocess.Popen(f'"{arg}" -n 30 127.0.0.1', executable=str(Path(d) / "javaw.exe"), stdout=subprocess.DEVNULL))
+            try:
+                time.sleep(0.5)
+                self.assertEqual(o.running(inst), ["Minecraft", "Prism Launcher"])
+                self.assertEqual(o.running(other), [])
+            finally:
+                for p in running:
+                    p.kill()
+                    p.wait()
+
+
+class Download(unittest.TestCase):
+    def test_bad_downloads_are_refused(self):
+        data = jar("x")
+        good = modrinth_version("x", data)
+
+        def broken(**k):
+            v = json.loads(json.dumps(good))
+            v["files"][0].update(k)
+            return v
+        with mock.patch("urllib.request.urlopen", side_effect=lambda *a, **k: io.BytesIO(data)) as web:
+            shared = {}
+            with concurrent.futures.ThreadPoolExecutor(4) as pool:  # four mods asking for the same library
+                self.assertEqual(list(pool.map(lambda _: o.download(good, shared), range(4))), [("x.jar", data)] * 4)
+            self.assertEqual(web.call_count, 1)
+            for v in (broken(url="https://evil.example/x.jar"), broken(filename="..\\x.jar"), broken(filename="../../x.jar"), broken(filename="x.exe"), broken(hashes=dict(sha512="0"))):
+                with self.assertRaises(o.UserError):
+                    o.download(v, {})
+
+
+class Certificates(unittest.TestCase):
+    def test_a_missing_certificate_is_fetched_by_windows_then_retried(self):
+        bad, good = urllib.error.URLError(ssl.SSLCertVerificationError("x")), io.BytesIO(b"ok")
+        req = urllib.request.Request("https://api.modrinth.com/v2/")
+        with mock.patch("urllib.request.urlopen", side_effect=[bad, good]), mock.patch.object(o, "powershell") as ps:
+            self.assertEqual(o.fetch(req, 1).read(), b"ok")
+            self.assertIn("https://api.modrinth.com/", ps.call_args[0][0])
+        with mock.patch("urllib.request.urlopen", side_effect=[bad, bad]), mock.patch.object(o, "powershell"):
+            with self.assertRaises(urllib.error.URLError):  # never falls back to an unchecked connection
+                o.fetch(req, 1)
+
+
+class Web(Base):
+    def setUp(self):
+        super().setUp()
+        self.server = app.serve(0)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def post(self, path, body, **headers):
+        port = self.server.server_address[1]
+        req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", json.dumps(body).encode(), {"X-Token": app.TOKEN, **headers})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, json.load(r)
+        except urllib.error.HTTPError as e:
+            with e:
+                return e.code, json.load(e)
+
+    def test_scan_apply_undo_over_http(self):
+        with mock.patch.object(o, "read_pc", lambda: PC):
+            code, j = self.post("/api/scan", dict(path=str(self.root)))
+            self.assertEqual(code, 200)
+            path = j["ok"]["path"]
+            self.assertEqual(self.post("/api/apply", dict(path=path, ids=["video.enableVsync"]))[1]["ok"]["settings"], 1)
+            self.assertEqual(self.post("/api/undo", dict(path=path))[1]["ok"]["settings"], 1)
+
+    def test_two_copies_never_share_a_port(self):
+        port = self.server.server_address[1]
+        second = app.serve(port)
+        self.addCleanup(second.server_close)
+        self.assertNotEqual(second.server_address[1], port)
+        with mock.patch.object(app, "PORT", port):
+            self.assertTrue(app.already_open())
+        with mock.patch.object(app, "PORT", 1):
+            self.assertFalse(app.already_open())
+
+    def test_other_websites_are_refused(self):
+        self.assertEqual(self.post("/api/instances", {}, **{"X-Token": "wrong"})[0], 403)
+        self.assertEqual(self.post("/api/instances", {}, Host="evil.example")[0], 403)
+
+    def test_bad_requests_get_a_message(self):
+        self.assertEqual(self.post("/api/scan", dict(path="C:/nope"))[0], 400)
+        self.assertEqual(self.post("/api/apply", dict(path="never scanned", ids=[]))[0], 400)
+        self.assertEqual(self.post("/api/scan", [])[0], 500)
+        self.assertEqual(self.post("/api/none", {})[0], 404)
+
+
 if __name__ == "__main__":
     unittest.main()
