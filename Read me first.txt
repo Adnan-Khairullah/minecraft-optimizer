@@ -1,0 +1,23 @@
+MINECRAFT OPTIMIZER
+
+Finds what is slowing your Minecraft down and fixes it. Works with Windows 10 and 11.
+
+START
+1. If this is still a zip: right-click it, choose Extract All.
+2. Close Minecraft and your launcher.
+3. Open "Minecraft Optimizer".
+4. Untick anything you don't want, then press Apply.
+
+Windows may say "Windows protected your PC", because the program has no paid
+signature. Choose More info, then Run anyway, if you trust the person who sent it.
+
+GOOD TO KNOW
+- "Undo last changes" puts everything back.
+- For Fabric only. Forge, NeoForge and Quilt won't show up.
+- Works best with Prism Launcher. With other launchers it can't set the game's
+  memory, so it shows you what to type in.
+- If it can't find your game, choose "Open another folder" at the top left.
+- Backups are in "Minecraft Optimizer backups" in your user folder.
+- To look up mods it sends Modrinth the fingerprints of your mod files, the game
+  version and the mod loader. It sends nothing else.
+- To remove it, delete this folder.
