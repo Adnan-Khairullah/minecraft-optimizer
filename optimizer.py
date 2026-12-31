@@ -203,7 +203,7 @@ def gpu_tier(gpus):
 
 
 def processes(names):
-    """[(name, command line)] of running programs. Asks Windows directly, because this runs every
+    """[(name, command line, process id)] of running programs. Asks Windows directly, because this runs every
     few seconds while the page is open and starting PowerShell for it costs 0.6 s of processor time."""
     k32, nt = ctypes.WinDLL("kernel32"), ctypes.WinDLL("ntdll")
     k32.CreateToolhelp32Snapshot.restype = k32.OpenProcess.restype = ctypes.c_void_p
@@ -229,7 +229,7 @@ def processes(names):
                     t = Text.from_buffer(buf)
                     cmd = ctypes.wstring_at(t.at, t.length // 2)
                 k32.CloseHandle(handle)
-            found.append((entry.name.lower(), cmd))
+            found.append((entry.name.lower(), cmd, entry.pid))
         more = k32.Process32NextW(snap, ctypes.byref(entry))
     k32.CloseHandle(snap)
     return found
@@ -237,13 +237,13 @@ def processes(names):
 
 def running(instance):
     """What has to be closed before files may change."""
-    game = str(instance["root"]).replace("\\", "/").lower()
+    game = str(instance["root"]).replace("\\", "/").lower().rstrip("/") + "/"  # not "26.3 (2)" when asked about "26.3"
     found = set()
-    for name, cmd in processes(("javaw.exe", "java.exe", "prismlauncher.exe")):
+    for name, cmd, _ in processes(("javaw.exe", "java.exe", "prismlauncher.exe")):
         if name == "prismlauncher.exe":
             if instance["kind"] == "prism":
                 found.add("Prism Launcher")
-        elif not cmd or game in cmd.replace("\\", "/").lower():  # can't read it: assume it is the game
+        elif not cmd or game in re.sub(r"[\s\";]", "/", cmd.replace("\\", "/").lower() + " ") or game in cmd.replace("\\", "/").lower():  # can't read it: assume it is the game
             found.add("Minecraft")
     return sorted(found)
 
@@ -311,6 +311,7 @@ def plain_instance(game, name):
     return dict(kind="plain", name=name, root=game, game=game, mc=mc, loader=loader, loaderVersion=loader_version)
 
 
+TEST_COPY = "optimizer-test"  # the instance lab.py makes to try things out
 OTHER = {"forge": "Forge", "neoforge": "NeoForge", "quilt": "Quilt"}
 
 
@@ -346,6 +347,8 @@ def find_instances():
                Path.home() / "curseforge/minecraft/Instances", APPDATA / "ATLauncher/instances"]
     folders = [d for p in parents if p.is_dir() for d in sorted(p.iterdir()) if d.is_dir()]
     for d in folders + [APPDATA / ".minecraft"]:
+        if d.name == TEST_COPY:
+            continue
         try:
             inst = open_instance(d)
         except UserError:
@@ -664,7 +667,9 @@ def video_rules(inst, pc, ids):
             continue
         if bad(now):
             target = f'"{target}"' if now.startswith('"') else target  # old versions write words without quotes
-            shown = {"true": "on", "false": "off"}
+            shown = {"true": "on", "false": "off"} | {"renderClouds": {"true": "3D", '"true"': "3D", "fast": "flat", '"fast"': "flat"}, "particles": {"0": "all", "1": "fewer", "2": "minimal"}, "graphicsMode": {"1": "Fancy", "2": "Fabulous"}}.get(key, {})
+            if key == "entityDistanceScaling":
+                shown.update({v: f"{number(v):.0%}" for v in (now, target)})
             out.append(finding("video." + key, "Video", impact, title, why, shown.get(now, now.strip('"')), "unlimited" if key == "maxFps" else shown.get(target, target.strip('"')), [edit(file, key, ":", target)]))
         else:
             good.append(f"{names[key]} ({'off' if 'false' in now else now.strip(chr(34))})" if not names[key].endswith(("off", "removed", " on")) else names[key])
@@ -1032,17 +1037,20 @@ def fetch_mod(version, result, staging, shared):
     return mods
 
 
-def apply(result, chosen, say=print):
+def apply(result, chosen, say=print, folder=None):
+    """`folder`: where to keep the undo record of a test copy, which nothing else has open."""
     inst = result["instance"]
-    busy = running(inst)
+    busy = running(inst) if not folder else []
     if busy:
         raise UserError("Close " + " and ".join(busy) + " first. Open programs would overwrite these changes.")
     picks = [f for f in result["findings"] if f["id"] in chosen and f["kind"] != "note"]
     if not picks:
         raise UserError("Nothing is ticked.")
     name = re.sub(r"[^A-Za-z0-9._-]", "_", inst["name"])
-    while (folder := BACKUPS / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}").exists():
-        time.sleep(0.1)  # names go by the second, and undo sorts by them
+    while not folder:
+        folder = BACKUPS / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}"
+        if folder.exists():  # names go by the second, and undo sorts by them
+            folder = time.sleep(0.1)
     folder.mkdir(parents=True)
     record = dict(root=str(inst["root"]), time=time.time(), edits=[], added=[], created=[], disabled=[], undone=False)
     notes = []
@@ -1088,32 +1096,34 @@ def apply(result, chosen, say=print):
         return fetch_mod(installs[n]["install"], result, staging / str(n), shared)
     pool, shared = concurrent.futures.ThreadPoolExecutor(6), {}
     downloads = [pool.submit(get, n) for n in range(len(installs))]
-    for n, f in enumerate(installs):  # downloaded together, but checked and moved in one by one
-        say(f"Downloading {f['title'][4:]} ({n + 1} of {len(installs)})")
-        try:
-            got = {a["sha1"] for a in record["added"]}
-            new = [m for m in downloads[n].result() if m["sha1"] not in got and m["id"] not in have]
-            bad = problems(new, have, inst)
-            for m in result["mods"]:  # installed mods may refuse the new one
-                if m["on"]:
-                    bad += [f"{m['name']} clashes with {x['name']}" for x in new if x["id"] in m["breaks"] and satisfies(x["version"], m["breaks"][x["id"]])]
-            if bad:
-                raise UserError("; ".join(bad))
-            (inst["game"] / "mods").mkdir(exist_ok=True)
-            for m in new:
-                dest = inst["game"] / "mods" / m["file"]
-                if dest.exists():
-                    raise UserError(f"{m['file']} already exists")
-                record["added"].append(dict(file=str(dest), sha1=m["sha1"]))
-                save()
-                shutil.move(str(staging / str(n) / m["file"]), dest)
-                have.update(m["provides"])
-                have[m["id"]] = m["version"]
-            added_projects += 1
-        except (UserError, OSError, ValueError, KeyError) as e:
-            notes.append(f"{f['title'][4:]} was not added: {e}")
-    pool.shutdown()
-    shutil.rmtree(staging, ignore_errors=True)
+    try:
+        for n, f in enumerate(installs):  # downloaded together, but checked and moved in one by one
+            say(f"Downloading {f['title'][4:]} ({n + 1} of {len(installs)})")
+            try:
+                got = {a["sha1"] for a in record["added"]}
+                new = [m for m in downloads[n].result() if m["sha1"] not in got and m["id"] not in have]
+                bad = problems(new, have, inst)
+                for m in result["mods"]:  # installed mods may refuse the new one
+                    if m["on"]:
+                        bad += [f"{m['name']} clashes with {x['name']}" for x in new if x["id"] in m["breaks"] and satisfies(x["version"], m["breaks"][x["id"]])]
+                if bad:
+                    raise UserError("; ".join(bad))
+                (inst["game"] / "mods").mkdir(exist_ok=True)
+                for m in new:
+                    dest = inst["game"] / "mods" / m["file"]
+                    if dest.exists():
+                        raise UserError(f"{m['file']} already exists")
+                    record["added"].append(dict(file=str(dest), sha1=m["sha1"]))
+                    save()
+                    shutil.move(str(staging / str(n) / m["file"]), dest)
+                    have.update(m["provides"])
+                    have[m["id"]] = m["version"]
+                added_projects += 1
+            except (UserError, OSError, ValueError, KeyError) as e:
+                notes.append(f"{f['title'][4:]} was not added: {e}")
+    finally:  # also when the user stops a test: nothing may still be downloading into a deleted folder
+        pool.shutdown(cancel_futures=True)
+        shutil.rmtree(staging, ignore_errors=True)
     return dict(settings=len(picks) - len(installs),  # switching a mod off counts as a setting
                 mods=added_projects, notes=notes, backup=str(folder))
 
@@ -1141,7 +1151,10 @@ def undo(inst):
     found = last_backup(inst)
     if not found:
         raise UserError("There is nothing to undo.")
-    folder, record = found
+    return revert(*found)
+
+
+def revert(folder, record):
     notes, back = [], 0
     for e in reversed(record["edits"]):
         try:
