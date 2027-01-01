@@ -64,7 +64,7 @@ def main():
     subprocess.run([sys.executable, "-B", "-m", "unittest", "-q"], cwd=HERE, check=True, stderr=subprocess.DEVNULL)
     shutil.rmtree(HERE / "dist", ignore_errors=True)
     (OUT / "app").mkdir(parents=True)
-    for f in ("app.py", "optimizer.py", "index.html"):
+    for f in ("app.py", "optimizer.py", "lab.py", "index.html", "framelog.jar"):
         shutil.copy2(HERE / f, OUT / "app")
     shutil.copy2(HERE / "Read me first.txt", OUT)
     shutil.copy2(HERE / "LICENSE", OUT / "LICENSE.txt")

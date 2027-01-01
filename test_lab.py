@@ -217,5 +217,24 @@ class Launch(Lab):
             self.start(1, 1, 1, 1)
 
 
+class Jobs(Lab):
+    def test_one_at_a_time_and_stop(self):
+        def slow(inst, job):
+            while True:
+                job.check()
+                time.sleep(0.01)
+        with mock.patch.object(lab, "tune", slow), mock.patch.object(app, "job", None):
+            app.ROUTES["/api/tune"](dict(path=str(self.root)))
+            self.assertTrue(app.job.view()["running"])
+            app.stop({})
+            app.job.thread.join(5)
+            v = app.job.view()
+            self.assertFalse(v["running"])
+            self.assertIn("Stopped", v["error"])
+            json.dumps(v)
+            with self.assertRaises(o.UserError):
+                app.lab_apply(dict(ids=[]))
+
+
 if __name__ == "__main__":
     unittest.main()

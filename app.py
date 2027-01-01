@@ -12,6 +12,7 @@ import webbrowser
 import winreg
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import lab
 import optimizer as opt
 
 PORT = 8765
@@ -19,6 +20,7 @@ TOKEN = secrets.token_urlsafe(24)
 scans = {}  # instance path -> last scan, so the page can only send ids, never file edits
 work = threading.Lock()  # one scan, apply or undo at a time
 status = {"text": ""}
+job = None  # the running or last auto-tune, search or build
 
 
 def view(r):
@@ -54,11 +56,37 @@ def apply(body):
     return opt.apply(known(body), set(body["ids"]), lambda t: status.update(text=t))
 
 
+def start(kind, task):
+    def route(body):
+        global job
+        inst = opt.open_instance(body["path"])
+        job = lab.Job(kind, str(inst["root"]), lambda j: task(inst, body, j))
+        return job.view()
+    return route
+
+
+def stop(_):
+    if job:
+        job.stop.set()
+        job.text = "Stopping"
+
+
+def lab_apply(body):
+    """Apply what a finished job found. Its own scan is used, so again the page sends only ids."""
+    if not job or not job.scan:
+        raise opt.UserError("Run the test first.")
+    done = opt.apply(job.scan, set(body["ids"]), lambda t: status.update(text=t))
+    job.scan = None
+    return done
+
+
 ROUTES = {"/api/instances": instances, "/api/scan": scan, "/api/apply": apply,
           "/api/undo": lambda b: opt.undo(known(b)["instance"]),
           "/api/running": lambda b: opt.running(known(b)["instance"]),
-          "/api/status": lambda b: status["text"]}
-FREE = ("/api/running", "/api/status", "/api/instances")
+          "/api/status": lambda b: status["text"],
+          "/api/job": lambda b: job and job.view(), "/api/stop": stop, "/api/lab-apply": lab_apply,
+          "/api/tune": start("tune", lambda i, b, j: lab.tune(i, j))}
+FREE = ("/api/running", "/api/status", "/api/instances", "/api/job", "/api/stop")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -104,6 +132,8 @@ class Handler(BaseHTTPRequestHandler):
                 held = work.acquire(timeout=120)
                 if not held:
                     raise opt.UserError("Still busy with the last request. Try again in a moment.")
+                if job and job.thread.is_alive():
+                    raise opt.UserError("A test is still running. Stop it first, or wait for it.")
                 status["text"] = ""
             self.reply(200, {"ok": route(body)})
         except opt.UserError as e:
@@ -179,6 +209,9 @@ def main():
         return server.serve_forever()
     threading.Thread(target=server.serve_forever, daemon=True).start()
     show(f"http://127.0.0.1:{server.server_address[1]}/")
+    if job and job.thread.is_alive():  # stop the test game and delete its copy
+        job.stop.set()
+        job.thread.join()
     work.acquire(timeout=300)  # closing the window must not cut off changes that are being applied
 
 

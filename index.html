@@ -30,9 +30,36 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; text-wrap: balance; }
 .wall select { max-width: min(420px, 60vw); }
 .wall option { background: var(--rock); }
 .wall .tools button:hover, .wall select:hover { border-color: var(--dust); }
+.wall .tools :disabled { opacity: .5; cursor: default; border-color: var(--seam); }
 .headline { position: absolute; left: 32px; bottom: 24px; right: 32px; pointer-events: none; text-shadow: 0 2px 0 #0b0c10, 0 0 28px #0b0c10, 0 0 12px #0b0c10; }
 .headline h1 { font-size: clamp(34px, 5vw, 60px); line-height: 1.02; font-stretch: 82%; letter-spacing: -.01em; }
 .headline p { font-size: 18px; margin-top: 8px; color: var(--chalk); }
+
+/* tabs */
+.tabs { display: flex; gap: 4px; padding: 0 32px; background: #0b0c10; overflow-x: auto; }
+.tabs button { height: 52px; padding: 0 20px; border: 0; background: var(--rock-deep); color: var(--dust); font: 600 17px var(--head); white-space: nowrap; box-shadow: inset 0 -4px 0 var(--seam); }
+.tabs button:hover { color: var(--chalk); background: var(--rock); }
+.tabs button[aria-selected=true] { color: var(--chalk); background: var(--rock); box-shadow: inset 0 4px 0 var(--emerald); }
+
+/* auto-tune, new version, find bad mod */
+#lab { display: block; max-width: 1044px; margin: 0; }
+#lab h2 { font-size: 26px; } #lab > p { color: var(--dust); max-width: 68ch; margin-top: 8px; overflow-wrap: anywhere; } #lab > p.warn { color: var(--gold); } #lab > p.fine { color: var(--emerald); } #lab > p + h2 { margin-top: 16px; }
+#lab .acts { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 22px; }
+#lab .acts button, .fps button { height: 48px; padding: 0 22px; border: 0; font: 600 17px var(--head); }
+#lab .opt { display: flex; gap: 10px; align-items: center; margin-top: 18px; cursor: pointer; } #lab .opt input { width: 20px; height: 20px; accent-color: var(--emerald); }
+#lab select { height: 48px; padding: 0 14px; background: var(--rock-deep); border: 2px solid var(--seam); } #lab option { background: var(--rock); }
+#lab ul.plain { padding-left: 20px; margin-top: 12px; color: var(--dust); } #lab ul.plain li { padding: 3px 0; overflow-wrap: anywhere; }
+.steps { display: flex; gap: 4px; margin-top: 20px; } .steps i { flex: 1; height: 18px; background: var(--rock-lit); box-shadow: inset 3px 3px 0 #ffffff10, inset -3px -3px 0 #00000040; }
+.steps i.done { background: var(--emerald); } .steps i.now { background: var(--gold); animation: glow 1s steps(4) infinite alternate; }
+@keyframes glow { to { background: color-mix(in srgb, var(--gold) 45%, var(--rock-lit)); } }
+.fps { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin: 22px 0 8px; } .fps h3 { font-size: 16px; color: var(--dust); font-weight: 400; }
+.fps div > b { font: 600 clamp(34px, 5vw, 54px)/1.1 var(--head); font-stretch: 82%; } .fps s { color: var(--dust); font: 600 26px var(--head); margin-right: 12px; } .fps p { color: var(--dust); font-size: 15px; }
+.gain { display: grid; grid-template-columns: 24px minmax(0, 1fr) 190px 84px; gap: 4px 14px; align-items: center; padding: 13px 16px; margin-bottom: 5px; background: var(--rock); }
+label.gain { cursor: pointer; } label.gain:hover { background: var(--rock-lit); }
+.gain input { width: 20px; height: 20px; accent-color: var(--emerald); } .gain h3 { font-size: 17px; line-height: 1.3; } .gain p { color: var(--dust); font-size: 14.5px; }
+.gain .meter { height: 14px; background: var(--rock-deep); position: relative; } .gain .meter i { position: absolute; inset: 0 auto 0 0; background: var(--emerald); } .gain .meter i.less { background: var(--redstone); } .gain .meter i.same { background: var(--seam); }
+.gain b { text-align: right; font: 600 18px var(--head); }
+#lab section { margin-top: 32px; } #lab section > ul { list-style: none; padding: 0; margin-top: 12px; }
 
 main { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 44px; padding: 36px 32px; max-width: 1320px; margin: 0 auto; }
 
@@ -108,6 +135,7 @@ dialog button { height: 44px; padding: 0 18px; border: 0; font: 600 16px var(--h
   aside dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
   .wall .tools { inset: 14px 18px auto; } .headline { left: 18px; right: 18px; }
   .bar { padding: 12px 18px; flex-wrap: wrap; } .bar p { flex-basis: 100%; } .bar button { flex: 1; padding: 0 10px; }
+  .tabs { padding: 0 10px; } .tabs button { flex: 1; padding: 0 4px; font-size: 14px; white-space: normal; line-height: 1.2; } .gain { grid-template-columns: 24px minmax(0, 1fr) 76px; } .gain .meter { display: none; } .fps { gap: 14px; }
   .row { grid-template-columns: 36px minmax(0, 1fr); } .orebit { width: 36px; height: 36px; }
   .change { grid-column: 2; text-align: left; max-width: none; }
   .change s, .change b, .change .tick { display: inline-block; margin: 0 12px 0 0; }
@@ -124,6 +152,11 @@ dialog button { height: 44px; padding: 0 18px; border: 0; font: 600 16px var(--h
   </div>
   <div class="headline" aria-live="polite"><h1 id="title">Looking for Minecraft</h1><p id="sub">&nbsp;</p></div>
 </header>
+<nav class="tabs" role="tablist" aria-label="Tools">
+  <button role="tab" data-tab="fix" aria-selected="true">Quick fix</button>
+  <button role="tab" data-tab="tune" aria-selected="false">Auto-tune</button>
+</nav>
+<main id="lab" hidden></main>
 <main id="main" hidden>
   <aside id="pc"></aside>
   <div id="list"></div>
@@ -146,7 +179,7 @@ const TOKEN = "__TOKEN__", $ = id => document.getElementById(id);
 const ORES = { "Memory and Java": "redstone", Video: "emerald", "Distant Horizons": "diamond", Mods: "amethyst", Windows: "gold", Logs: "copper", Shaders: "lapis" };
 const css = getComputedStyle(document.documentElement);
 const colour = group => css.getPropertyValue("--" + (ORES[group] || "lapis")).trim();
-let data = null, busy = false, open = [], ticked = new Set(), known = [];
+let tab = "fix", job = null, told = {}, data = null, busy = false, open = [], ticked = new Set(), known = [];
 
 async function api(path, body = {}) {
   let r;
@@ -233,7 +266,7 @@ function draw(t) {
 let last = 0;
 function loop(t) {
   requestAnimationFrame(loop);
-  if (t - last < 32 || document.hidden || scrollY > 330) return; // about 30 FPS, and only while visible
+  if (t - last < 32 || document.hidden || scrollY > 330 || job && job.running) return; // about 30 FPS, only while visible, and never during a test
   last = t;
   const L = wall.light; L.x += (L.tx - L.x) * .16; L.y += (L.ty - L.y) * .16;
   wall.bits = wall.bits.filter(b => (b.x += b.vx, b.y += b.vy += .9, b.life -= .03) > 0);
@@ -312,7 +345,7 @@ function showList() {
 function note(text, kind = "") { $("note").textContent = text; $("note").className = kind; }
 function bar() {
   if (!data) return;
-  $("bar").hidden = false; $("undo").hidden = !data.undo;
+  $("bar").hidden = tab !== "fix"; $("undo").hidden = !data.undo;
   $("undo").disabled = busy; $("go").disabled = busy || open.length || !ticked.size;
   $("go").textContent = ticked.size ? `Apply ${plural(ticked.size, "change")}` : "Apply";
   if (busy) return;
@@ -330,8 +363,8 @@ async function scan(path) {
     $("pick").value = data.path;
     ticked = new Set(data.findings.filter(f => f.on).map(f => f.id));
     const big = data.findings.filter(f => f.on && f.impact === "high").length, all = ticked.size;
-    headline(all ? `${data.name} can run faster` : `${data.name} is tuned`, `${plural(data.mods.filter(m => m.on).length, "mod")} checked. ${all ? `${plural(all, "change")} ready` + (big ? `, ${big} of them big.` : ".") : "No changes left to make."}`);
-    $("main").hidden = false; showPc(); showList(); buildWall();
+    told.fix = [all ? `${data.name} can run faster` : `${data.name} is tuned`, `${plural(data.mods.filter(m => m.on).length, "mod")} checked. ${all ? `${plural(all, "change")} ready` + (big ? `, ${big} of them big.` : ".") : "No changes left to make."}`];
+    showPc(); showList(); buildWall(); openTab(tab);
     open = await api("running", { path: data.path });
   } catch (e) { headline("The scan didn't finish", e.message); if (!data) buildWall(); else $("pick").value = data.path; }
   busy = false; $("again").disabled = $("pick").disabled = false; bar();
@@ -366,13 +399,125 @@ function fillPick() {
   $("pick").replaceChildren(...known.map(i => el("option", { value: i.path, textContent: `${i.name} (${[i.mc && i.mc !== i.name ? i.mc : "", i.loader, plural(i.mods, "mod")].filter(Boolean).join(", ")})` })), el("option", { value: "+", textContent: "Open another folder" }));
 }
 setInterval(async () => { // notice when the game is closed
-  if (!data || busy || document.hidden) return;
+  if (!data || busy || document.hidden || tab !== "fix") return;
   try { const now = await api("running", { path: data.path }); if (!busy && now.join() !== open.join()) { open = now; bar(); } } catch (e) { note(e.message, "bad"); $("go").disabled = true; }
 }, 5000);
+/* ---- auto-tune, new version, find bad mod ---- */
+let picks = new Set();
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => openTab(b.dataset.tab));
+function openTab(name) {
+  if (!data && job && job.running) return; // reopened during a test: only its progress can be shown
+  tab = name;
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === name));
+  if (!data) return;
+  $("main").hidden = name !== "fix"; $("lab").hidden = name === "fix"; bar();
+  if (name === "fix") return headline(...told.fix);
+  showLab();
+}
+const p = (text, className = "") => el("p", { textContent: text, className });
+const button = (text, className, onclick, disabled = false) => el("button", { textContent: text, className, onclick, disabled });
+function begin(route, body = {}) {
+  return async () => {
+    try { job = await api(route, { path: data.path, ...body() }); } catch (e) { return report("That didn't start", [e.message], []); }
+    watch();
+  };
+}
+function suggest() { // what a finished test recommends is ticked
+  if (!job || !job.result) return;
+  if (job.kind === "tune") picks = new Set(job.result.tried.filter(t => t.helps && !t.looks).flatMap(t => t.ids));
+}
+async function watch() {
+  $("again").disabled = $("pick").disabled = true;
+  while (true) {
+    try { job = await api("job"); } catch (e) { headline("The optimizer has stopped", e.message); return; }
+    if (tab !== "fix") showLab();
+    if (!job || !job.running) break;
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  $("again").disabled = $("pick").disabled = false;
+  suggest();
+  if (tab !== "fix") showLab();
+}
+function showLab() {
+  if (!data) return $("lab").replaceChildren(...(job && job.running ? progress().filter(Boolean) : []));
+  const mine = job && job.path === data.path && job.kind === tab, away = job && job.running && !mine;
+  const page = { tune: tunePage }[tab];
+  if (away) headline("Another test is running", job.text);
+  const out = away ? [el("h2", { textContent: "Another test is running" }), p("Its tab shows how far it is.")] : mine && job.running ? progress() : page(mine ? job : null);
+  if (mine && job.error) out.unshift(p(job.error, "warn"));
+  $("lab").replaceChildren(...out.filter(Boolean));
+}
+function progress() {
+  const steps = el("div", { className: "steps", role: "progressbar", ariaLabel: "Progress", ariaValueNow: job.step, ariaValueMax: job.steps });
+  for (let i = 1; i <= Math.max(job.steps, 1); i++) steps.append(el("i", { className: i < job.step ? "done" : i === job.step ? "now" : "" }));
+  headline(job.text, job.steps ? `Step ${Math.max(job.step, 1)} of ${job.steps}` + (job.left ? `, about ${plural(job.left, "minute")} left` : "") : "");
+  return [el("h2", { textContent: "Leave the PC alone for now" }), p("Minecraft opens and closes by itself. Using the mouse or another window would spoil the test. It all happens in a copy, so your game and your worlds stay as they are."), steps,
+    el("div", { className: "acts" }, button("Stop", "back", async () => { await api("stop"); headline("Stopping", "Closing the test game and deleting the copy"); })),
+    job.kind === "tune" && job.log.length ? el("section", {}, el("h2", { textContent: "Results so far" }), el("ul", {}, ...job.log.map(t => gainRow(t, false)))) : null,
+    job.kind === "bad" && job.log.length ? el("ul", { className: "plain" }, ...job.log.map(t => el("li", { textContent: `${plural(t.mods, "mod")}: ${t.ok ? "started fine" : "crashed"}` }))) : null];
+}
+function gainRow(t, choose = true) {
+  const g = t.gain, r = el(choose ? "label" : "div", { className: "gain" }), can = choose && g !== null;
+  const box = can ? el("input", { type: "checkbox", checked: t.ids.every(i => picks.has(i)), ariaLabel: t.title }) : el("span");
+  if (can) box.onchange = () => { t.ids.forEach(i => picks[box.checked ? "add" : "delete"](i)); showLab(); };
+  const fill = el("i", { className: g < 0 ? "less" : t.helps ? "" : "same" }); fill.style.width = Math.min(100, Math.abs(g || 0)) + "%";
+  r.append(box, el("div", {}, el("h3", { textContent: t.title + (t.now && t.to ? `: ${t.now} to ${t.to}` : "") }), p(t.why)), el("div", { className: "meter" }, fill),
+    el("b", { textContent: g === null ? "crashed" : `${g > 0 ? "+" : ""}${g}%`, className: g === null || g < 0 ? "bad" : t.helps ? "fine" : "" }));
+  return el("li", {}, r);
+}
+const needsPrism = () => p("Starting the game this way works with Prism Launcher only. Close Prism and Minecraft first.");
+function applyPicks(text) {
+  return button(text, "go", async () => {
+    let done; try { done = await api("lab-apply", { ids: [...picks] }); } catch (e) { return report("Not applied", [e.message], []); }
+    await report("Changes applied", [`${plural(done.settings, "setting")} changed and ${plural(done.mods, "mod")} added.`, "Undo on the Quick fix tab takes these changes back."], done.notes);
+    job = null; tab = "fix"; scan(data.path);
+  }, !picks.size);
+}
+function tunePage(j) {
+  const r = j && j.result;
+  if (!r) {
+    headline("Find your best settings", "By measuring them on your PC");
+    return [el("h2", { textContent: "Auto-tune" }), p("It copies this instance and flies through a copy of your newest world, once for every idea. What gives you more FPS stays, the rest is thrown out. Then you choose what to apply."),
+      p("This takes about 2 minutes for each idea, so 15 to 40 minutes. Leave the PC alone and plugged in."), needsPrism(), el("div", { className: "acts" }, button("Start auto-tune", "go", begin("tune", () => ({}))))];
+  }
+  const up = k => Math.round((r.after[k][0] / r.before[k][0] - 1) * 100), hidden = r.tried.filter(t => !t.looks), looks = r.tried.filter(t => t.looks);
+  headline(up("fly") > 0 ? `${up("fly")}% more FPS while flying` : "Already the best without changing the looks", `${r.runs} test flights in a copy of ${r.name}`);
+  const box = (k, name) => el("div", {}, el("h3", { textContent: name }), Math.round(r.before[k][0]) !== Math.round(r.after[k][0]) ? el("s", { textContent: Math.round(r.before[k][0]) }) : null, el("b", { textContent: `${Math.round(r.after[k][0])} FPS` }), p("Slowest moments: " + (Math.round(r.before[k][1]) !== Math.round(r.after[k][1]) ? Math.round(r.before[k][1]) + " to " : "") + `${Math.round(r.after[k][1])} FPS`));
+  return [el("div", { className: "fps" }, box("still", "Standing still"), box("fly", "Flying over new land")), p(`Differences under ${r.noise}% are left out, because the numbers move that much by themselves.`),
+    el("section", {}, el("h2", { textContent: "You won't see these, only feel them" }), hidden.length ? el("ul", {}, ...hidden.map(t => gainRow(t, !!t.ids))) : p("Nothing left to try here.")),
+    looks.length ? el("section", {}, el("h2", { textContent: "These change how the game looks" }), p("Each was measured by itself, on top of the ones that helped. Tick what is worth it to you."), el("ul", {}, ...looks.map(t => gainRow(t)))) : null,
+    el("div", { className: "acts" }, applyPicks(picks.size ? "Apply what is ticked" : "Nothing ticked"), button("Save result picture", "back", () => card(r)), button("Run it again", "back", begin("tune", () => ({}))))];
+}
+function card(r) { // a picture to send to friends
+  const c = el("canvas", { width: 1200, height: 675 }), g = c.getContext("2d"), rnd = random(11), rock = el("canvas", { width: 200, height: 120 }), rg = rock.getContext("2d");
+  for (let y = 0; y < 15; y++) for (let x = 0; x < 25; x++) rockTile(rg, x * 8, y * 8, rnd);
+  ["emerald", "diamond", "gold", "redstone", "amethyst", "lapis"].forEach((o, i) => oreBits(rg, [18, 22, 20, 23, 17, 21][i] * 8, (1 + i * 2) * 8, css.getPropertyValue("--" + o).trim(), random(i * 31 + 3), true));
+  g.imageSmoothingEnabled = false; g.drawImage(rock, 0, 0, 1200, 720);
+  const shade = g.createLinearGradient(0, 0, 1200, 0); shade.addColorStop(0, "rgb(11 12 16 / .95)"); shade.addColorStop(.55, "rgb(11 12 16 / .85)"); shade.addColorStop(.72, "rgb(11 12 16 / .15)"); shade.addColorStop(1, "rgb(11 12 16 / 0)"); g.fillStyle = shade; g.fillRect(0, 0, 1200, 675);
+  const say = (t, x, y, size, tone, weight = 600) => { g.font = `${weight} ${size}px Bahnschrift, "Segoe UI", sans-serif`; g.fillStyle = tone; g.fillText(t, x, y); return g.measureText(t).width; };
+  say("Minecraft " + (r.mc || "") + ", " + plural(r.mods, "mod"), 64, 92, 34, "#a9aec0", 400);
+  [["Flying over new land", "fly", 220], ["Standing still", "still", 420]].forEach(([name, k, y]) => {
+    say(name, 64, y - 46, 26, "#a9aec0", 400);
+    const was = Math.round(r.before[k][0]), now = Math.round(r.after[k][0]);
+    let x = 64;
+    if (was !== now) { const w = say(String(was), x, y + 48, 58, "#a9aec0"); g.fillStyle = "#a9aec0"; g.fillRect(x - 6, y + 28, w + 12, 5); x += w + 44; }
+    say(`${now} FPS`, x, y + 48, 104, "#3fe58a");
+  });
+  say(r.cpu, 64, 566, 24, "#eceef4", 400); say(r.gpu, 64, 598, 24, "#eceef4", 400); say("Measured by Minecraft Optimizer", 64, 638, 20, "#a9aec0", 400);
+  c.toBlob(b => { const a = el("a", { href: URL.createObjectURL(b), download: `minecraft-${r.mc}-fps.png` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
+  return c;
+}
+
 async function start() {
   buildWall();
   try { known = await api("instances"); } catch (e) { return headline("Can't read your instances", e.message); }
   fillPick();
+  try { job = await api("job"); } catch {}
+  if (job && job.running) {
+    tab = job.kind; document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === tab)); $("lab").hidden = false;
+    await watch(); return scan(job.path);
+  }
+  suggest();
   if (known.length) scan(known[0].path);
   else { headline("No Minecraft found", "Open the folder that contains your mods."); $("folder").showModal(); }
 }
