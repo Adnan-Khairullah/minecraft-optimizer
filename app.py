@@ -85,7 +85,8 @@ ROUTES = {"/api/instances": instances, "/api/scan": scan, "/api/apply": apply,
           "/api/running": lambda b: opt.running(known(b)["instance"]),
           "/api/status": lambda b: status["text"],
           "/api/job": lambda b: job and job.view(), "/api/stop": stop, "/api/lab-apply": lab_apply,
-          "/api/tune": start("tune", lambda i, b, j: lab.tune(i, j))}
+          "/api/tune": start("tune", lambda i, b, j: lab.tune(i, j)),
+          "/api/find-bad": start("bad", lambda i, b, j: lab.find_bad(i, j, bool(b.get("world"))))}
 FREE = ("/api/running", "/api/status", "/api/instances", "/api/job", "/api/stop")
 
 

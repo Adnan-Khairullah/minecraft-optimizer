@@ -155,6 +155,7 @@ dialog button { height: 44px; padding: 0 18px; border: 0; font: 600 16px var(--h
 <nav class="tabs" role="tablist" aria-label="Tools">
   <button role="tab" data-tab="fix" aria-selected="true">Quick fix</button>
   <button role="tab" data-tab="tune" aria-selected="false">Auto-tune</button>
+  <button role="tab" data-tab="bad" aria-selected="false">Find bad mod</button>
 </nav>
 <main id="lab" hidden></main>
 <main id="main" hidden>
@@ -425,6 +426,7 @@ function begin(route, body = {}) {
 function suggest() { // what a finished test recommends is ticked
   if (!job || !job.result) return;
   if (job.kind === "tune") picks = new Set(job.result.tried.filter(t => t.helps && !t.looks).flatMap(t => t.ids));
+  if (job.kind === "bad") picks = new Set(job.result.found.filter(f => f.on).map(f => f.id));
 }
 async function watch() {
   $("again").disabled = $("pick").disabled = true;
@@ -441,7 +443,7 @@ async function watch() {
 function showLab() {
   if (!data) return $("lab").replaceChildren(...(job && job.running ? progress().filter(Boolean) : []));
   const mine = job && job.path === data.path && job.kind === tab, away = job && job.running && !mine;
-  const page = { tune: tunePage }[tab];
+  const page = { tune: tunePage, bad: badPage }[tab];
   if (away) headline("Another test is running", job.text);
   const out = away ? [el("h2", { textContent: "Another test is running" }), p("Its tab shows how far it is.")] : mine && job.running ? progress() : page(mine ? job : null);
   if (mine && job.error) out.unshift(p(job.error, "warn"));
@@ -487,6 +489,22 @@ function tunePage(j) {
     el("section", {}, el("h2", { textContent: "You won't see these, only feel them" }), hidden.length ? el("ul", {}, ...hidden.map(t => gainRow(t, !!t.ids))) : p("Nothing left to try here.")),
     looks.length ? el("section", {}, el("h2", { textContent: "These change how the game looks" }), p("Each was measured by itself, on top of the ones that helped. Tick what is worth it to you."), el("ul", {}, ...looks.map(t => gainRow(t)))) : null,
     el("div", { className: "acts" }, applyPicks(picks.size ? "Apply what is ticked" : "Nothing ticked"), button("Save result picture", "back", () => card(r)), button("Run it again", "back", begin("tune", () => ({}))))];
+}
+function badPage(j) {
+  const r = j && j.result;
+  const world = el("input", { type: "checkbox", id: "inWorld" });
+  const form = [needsPrism(), el("label", { className: "opt" }, world, "It crashes inside the world, not while starting"), el("div", { className: "acts" }, button(r ? "Search again" : "Find the bad mod", r ? "back" : "go", begin("find-bad", () => ({ world: world.checked }))))];
+  if (!r) {
+    headline("Game won't start?", "Find out which mod is doing it");
+    return [el("h2", { textContent: "Find bad mod" }), p("It starts a copy of this instance with some mods off, looks whether it still crashes, and narrows it down. One bad mod among 75 takes about 8 starts, often fewer, because the crash report usually gives a hint."), ...form];
+  }
+  headline(r.names && r.names.length ? r.names.join(" and ") : r.told ? "Fabric names the problem" : "No bad mod found", r.text);
+  return [el("h2", { textContent: r.text }), r.reason ? p(r.reason) : null, r.told ? el("ul", { className: "plain" }, ...r.told.map(t => el("li", { textContent: t }))) : null,
+    r.names && !r.found.length ? el("ul", { className: "plain" }, ...r.names.map(t => el("li", { textContent: t }))) : null,
+    r.found.length ? el("section", {}, el("ul", {}, ...r.found.map(f => {
+      const box = el("input", { type: "checkbox", checked: picks.has(f.id), ariaLabel: f.title, onchange: () => { picks[box.checked ? "add" : "delete"](f.id); showLab(); } });
+      return el("li", {}, el("label", { className: "gain" }, box, el("div", {}, el("h3", { textContent: f.title }), p(f.why + (f.update ? ` Version ${f.update.version} is out, which may fix it.` : ""))), el("span"), el("span")));
+    })), el("div", { className: "acts" }, applyPicks("Switch off what is ticked"))) : null, ...form];
 }
 function card(r) { // a picture to send to friends
   const c = el("canvas", { width: 1200, height: 675 }), g = c.getContext("2d"), rnd = random(11), rock = el("canvas", { width: 200, height: 120 }), rg = rock.getContext("2d");
