@@ -466,3 +466,149 @@ def tune(inst, job):
     gpu = next((g["name"] for g in r["pc"]["gpus"] if not g["integrated"]), r["pc"]["gpus"][0]["name"] if r["pc"]["gpus"] else "")
     return dict(before=before, after=after, tried=tried, noise=round(noise * 100), runs=len(times), name=inst["name"], mc=inst["mc"], mods=sum(m["on"] for m in real["mods"]),
                 cpu=r["pc"]["cpu"], gpu=gpu)
+
+
+# ---------------------------------------------------------------- bad mod finder
+
+class Family:
+    """Which mods need which, so that no test fails just because a library is off."""
+
+    def __init__(self, mods, inst):
+        self.mods = {m["file"]: m for m in mods if m["on"]}
+        given = {}
+        for f, m in self.mods.items():
+            for i in [m["id"], *m["provides"]]:
+                given.setdefault(i, []).append(f)
+        ready = opt.built_in(inst) - {"fabric"} | {"minecraft", "fabricloader"}  # Fabric API is the mod called "fabric"
+        self.needs = {f: {g for d in m["depends"] if d not in ready for g in given.get(d, [])[:1] if g != f} for f, m in self.mods.items()}
+
+    def with_needs(self, files):
+        out, todo = set(), list(files)
+        while todo:
+            f = todo.pop()
+            if f not in out:
+                out.add(f)
+                todo += self.needs[f]
+        return out
+
+    def users(self, file):
+        """`file` and everything that can't run without it."""
+        return {f for f in self.mods if file in self.with_needs([f])}
+
+    def order(self):
+        """Libraries before the mods that use them."""
+        return sorted(self.mods, key=lambda f: (len(self.with_needs([f])), f.lower()))
+
+
+def smallest(items, fails):
+    """The few items that make `fails` true together. Halves the list each time: 75 mods take about 7 tests."""
+    found, rest = [], list(items)
+    while rest and len(found) < 4:
+        if found and fails(found):
+            break
+        low, high = 1, len(rest)  # rest[:high] is known to fail
+        while low < high:
+            mid = (low + high) // 2
+            if fails(found + rest[:mid]):
+                high = mid
+            else:
+                low = mid + 1
+        found.append(rest[high - 1])
+        rest = rest[:high - 1]
+    return found
+
+
+def suspects(text, game, family):
+    """Mods whose own code appears in the crash, the most likely first."""
+    score = {}
+    for i in re.findall(r"from mod ([\w-]+)|provided by '([\w-]+)'|Mixin apply for mod ([\w-]+) failed", text):
+        for f, m in family.mods.items():
+            if m["id"] in i:
+                score[f] = score.get(f, 0) + 5
+    names = [c for c in dict.fromkeys(re.findall(r"^\s+at (?:[\w.-]+//)?([\w.]+)[\w$]*\.[\w$<>]+\(", text, re.M))
+             if not re.match(r"(java|javax|jdk|sun|com\.mojang|net\.minecraft|net\.fabricmc|org\.(lwjgl|spongepowered))\.", c)][:40]
+    paths = {c.replace(".", "/") + ".class" for c in names}
+    for f in family.mods if paths else ():
+        try:
+            with zipfile.ZipFile(game / "mods" / f) as z:
+                hits = len(paths & set(z.namelist()))
+        except (OSError, zipfile.BadZipFile):
+            continue
+        if hits:
+            score[f] = score.get(f, 0) + hits
+    return sorted(score, key=score.get, reverse=True)[:2]
+
+
+def loader_says(text):
+    """Fabric explains missing and clashing mods itself, so nothing has to be tested."""
+    m = re.search(r"(?:Incompatible mods found|Some of your mods are incompatible)[^\n]*\n(.*?)(?=\n\s+at |\n\[|\Z)", text, re.S)
+    return [line.strip(" \t-") for line in m[1].splitlines() if re.match(r"\s+- ", line)][:8] if m else []
+
+
+def find_bad(inst, job, in_world=False):
+    world = newest_world(inst["game"]) if in_world else None
+    if in_world and not world:
+        raise opt.UserError("There is no singleplayer world in this instance to test with.")
+    with Copy(inst, job) as copy:
+        mods = opt.read_mods(copy.game)
+        family = Family(mods, inst)
+        if not family.mods:
+            raise opt.UserError("This instance has no mods that are switched on.")
+        folder, seen, last = copy.game / "mods", {}, {}
+        job.steps = 4 + len(family.mods).bit_length()
+
+        def fails(files):
+            on = frozenset(family.with_needs(files))
+            if on not in seen:
+                for f in family.mods:
+                    a, b = folder / f, folder / (f + ".disabled")
+                    if f in on and b.exists():
+                        os.rename(b, a)
+                    elif f not in on and a.exists():
+                        os.rename(a, b)
+                job.say(f"Starting the game with {len(on)} of {len(family.mods)} mods", job.step + 1)
+                job.steps = max(job.steps, job.step + 1)
+                if world:
+                    copy.add_world(world)
+                r = copy.play(world=bool(world))
+                seen[on] = not r["ok"]
+                last.update(why=r["why"], report=r.get("report"))
+                job.log.append(dict(mods=len(on), ok=r["ok"]))
+            return seen[on]
+
+        everything = list(family.mods)
+        if not fails(everything):
+            return dict(found=[], text="The game started fine with all your mods. If it only crashes later, in the world, tick \"It crashes inside the world\".")
+        why = last["why"]
+        told = loader_says(why)
+        if told:
+            return dict(found=[], text="No test needed: Fabric says what is wrong.", told=told)
+        causes = re.findall(r"^Caused by: (.+)", why, re.M)[-1:] + re.findall(r"^((?:[\w$]+\.)+\w*(?:Exception|Error)\b.*)", why, re.M)
+        # without a crash report, the errors in the log need not have anything to do with it
+        reason = causes[0].strip()[:200] if causes and last["report"] else ""
+
+        bad = []
+        for f in [f for f in suspects(why, copy.game, family) if family.users(f) == {f}]:  # a library may only have been misused
+            if not fails([x for x in everything if x not in family.users(f)]):
+                bad = [f]
+                break
+        if not bad:
+            if fails([]):
+                return dict(found=[], text="It crashes even without any mods, so no mod is to blame. Look at the Java settings, the graphics driver or the instance itself.", reason=reason)
+            bad = smallest(family.order(), fails)
+            if fails([x for x in everything if x not in family.users(bad[-1])]):
+                return dict(found=[], names=[family.mods[f]["name"] for f in bad], reason=reason,
+                            text="These mods crash the game together, but it still crashes without the last one. There is more than one problem: switch these off, then search again.")
+    real = opt.scan(inst["root"])
+    extra = []
+    for f in bad:
+        users = sorted(family.mods[u]["name"] for u in family.users(f) - {f})
+        # one of a clashing pair is enough, so only the last one found is ticked
+        for u in family.users(f):
+            main = u == f
+            extra.append(opt.finding(f"bad.{u}", "Mods", "high", f"Switch off {family.mods[u]['name']}", ("This mod makes the game crash." if len(bad) == 1 else "These mods crash the game together. Switching off one is enough.") + (" Also needed off: " + ", ".join(users) + "." if users else "")
+                                     if main else f"It can't run without {family.mods[f]['name']}.", "on", "off", disable=u, on=f == bad[-1]))
+    real["findings"] = [f for f in real["findings"] if f["id"] not in {x["id"] for x in extra}] + extra
+    job.scan = real
+    return dict(found=[{k: f[k] for k in ("id", "title", "why", "on")} | dict(update=real["updates"].get(f["disable"])) for f in extra], names=[family.mods[f]["name"] for f in bad], reason=reason,
+                text="Found it." if len(bad) == 1 else "Found it: these don't work together.")

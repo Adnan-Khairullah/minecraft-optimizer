@@ -217,6 +217,72 @@ class Launch(Lab):
             self.start(1, 1, 1, 1)
 
 
+class FindBad(Lab):
+    def setUp(self):
+        super().setUp()
+        for n in range(40):
+            self.add(f"m{n:02}.jar", jar(f"m{n:02}"))
+
+    def test_one_bad_mod(self):
+        self.crash = lambda on: "m17.jar" in on
+        job = Say()
+        r = lab.find_bad(self.inst(), job)
+        self.assertEqual([f["id"] for f in r["found"]], ["bad.m17.jar"])
+        self.assertLess(len(self.plays), 11)
+        o.apply(job.scan, {"bad.m17.jar"}, lambda t: None)
+        self.assertTrue((self.game / "mods/m17.jar.disabled").exists())
+        o.undo(self.inst())
+        self.assertTrue((self.game / "mods/m17.jar").exists())
+
+    def test_the_crash_report_gives_a_shortcut(self):
+        self.add("bad.jar", archive({"fabric.mod.json": '{"id": "bad", "version": "1"}', "bad/Thing.class": ""}))
+        self.crash = lambda on: "bad.jar" in on
+        self.assertEqual(lab.find_bad(self.inst(), Say())["names"], ["bad"])
+        self.assertEqual(len(self.plays), 2)
+
+    def test_the_reason_comes_from_a_crash_report_only(self):
+        self.crash = lambda on: "m17.jar" in on
+        self.assertIn("boom", lab.find_bad(self.inst(), Say())["reason"])
+        self.report = False
+        self.assertEqual(lab.find_bad(self.inst(), Say())["reason"], "")
+
+    def test_a_misused_library_is_not_blamed(self):
+        self.add("lib.jar", archive({"fabric.mod.json": '{"id": "lib", "version": "1"}', "bad/Thing.class": ""}))
+        self.add("user.jar", jar("user", depends=dict(lib="*")))
+        self.crash = lambda on: "user.jar" in on
+        self.assertEqual(lab.find_bad(self.inst(), Say())["names"], ["User"])
+
+    def test_mods_that_need_fabric_api_are_never_tried_without_it(self):
+        self.add("api.jar", jar("fabric-api", provides=["fabric"]))
+        self.add("needs.jar", jar("needs", depends=dict(fabric="*")))
+        self.crash = lambda on: "m17.jar" in on or "needs.jar" in on and "api.jar" not in on
+        self.assertEqual(lab.find_bad(self.inst(), Say())["names"], ["M17"])
+
+    def test_two_that_clash(self):
+        self.crash = lambda on: {"m03.jar", "m31.jar"} <= on
+        r = lab.find_bad(self.inst(), Say())
+        self.assertEqual(sorted(r["names"]), ["M03", "M31"])
+        self.assertEqual(sum(f["on"] for f in r["found"]), 1)
+
+    def test_users_of_a_bad_library_go_off_with_it(self):
+        self.add("lib.jar", jar("lib"))
+        self.add("user.jar", jar("user", depends=dict(lib="*")))
+        self.crash = lambda on: "lib.jar" in on
+        r = lab.find_bad(self.inst(), Say())
+        self.assertEqual({f["id"] for f in r["found"] if f["on"]}, {"bad.lib.jar", "bad.user.jar"})
+        self.assertFalse([on for on in self.plays if "user.jar" in on and "lib.jar" not in on])
+
+    def test_no_crash_and_not_a_mod(self):
+        self.assertIn("started fine", lab.find_bad(self.inst(), Say())["text"])
+        self.crash = lambda on: True
+        self.assertIn("without any mods", lab.find_bad(self.inst(), Say())["text"])
+
+    def test_what_fabric_says_is_passed_on(self):
+        text = "[main/ERROR]: Incompatible mods found!\nnet.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game or each other!\nA potential solution has been determined, this may resolve your problem:\n\t - Install fabric-api, any version.\nMore details:\n\t - Mod 'A' (a) 1 requires any version of fabric-api, which is missing!\n\tat x.y.z(A.java:1)"
+        self.assertEqual(lab.loader_says(text)[0], "Install fabric-api, any version.")
+        self.assertEqual(lab.loader_says("fine"), [])
+
+
 class Jobs(Lab):
     def test_one_at_a_time_and_stop(self):
         def slow(inst, job):
