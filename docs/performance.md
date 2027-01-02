@@ -29,9 +29,20 @@ The first set of changes, made of settings and mods that sound sensible, gave **
 
 If you don't use those three mods together, expect a much smaller gain.
 
+### What each setting costs
+
+Measured by auto-tune on the same PC with the changes above already applied. The slowest moments are the slowest 1% of frames.
+
+| | Standing still | Flying over new land | Slowest moments while flying |
+|---|---:|---:|---:|
+| Shaders on, view distance 8 | 96 FPS | 89 FPS | 35 FPS |
+| View distance 6 | 104 FPS | 108 FPS | 58 FPS |
+| Shaders off | 349 FPS | 287 FPS | 86 FPS |
+| G1 instead of ZGC as Java's memory cleaner | 96 FPS | 86 FPS | 23 FPS |
+
 ### Not measured
 
-FPS while moving, in fights and on servers, and any PC other than this one.
+FPS in fights and on servers, and any PC other than this one. The old settings were never measured while flying.
 
 ## The program itself
 
