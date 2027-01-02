@@ -1,4 +1,4 @@
-"""Everything that starts the game or builds an instance: auto-tune, bad mod finder, version mover.
+"""Everything that starts the game: auto-tune and the bad mod finder.
 
 All tests run in a copy of the instance, in Prism's instances folder, and the copy is deleted afterwards.
 """

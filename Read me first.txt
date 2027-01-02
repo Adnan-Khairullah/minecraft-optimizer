@@ -11,13 +11,22 @@ START
 Windows may say "Windows protected your PC", because the program has no paid
 signature. Choose More info, then Run anyway, if you trust the person who sent it.
 
+MORE THAN QUICK FIXES (Prism Launcher only)
+- Auto-tune measures what really gives you FPS. Takes 15 to 40 minutes and
+  needs a singleplayer world. Press Apply at the end to keep the result.
+- Find bad mod tells you which mod makes the game crash.
+
 GOOD TO KNOW
-- "Undo last changes" puts everything back.
+- "Undo last changes" takes back the last thing you applied. Press it again for
+  the one before.
 - For Fabric only. Forge, NeoForge and Quilt won't show up.
 - Works best with Prism Launcher. With other launchers it can't set the game's
   memory, so it shows you what to type in.
-- If it can't find your game, choose "Open another folder" at the top left.
+- If it can't find your game, open the list at the top left, choose "Open another
+  folder", and paste the path of the folder that contains "mods".
 - Backups are in "Minecraft Optimizer backups" in your user folder.
 - To look up mods it sends Modrinth the fingerprints of your mod files, the game
-  version and the mod loader. It sends nothing else.
-- To remove it, delete this folder.
+  version and the mod loader. Mods you choose are downloaded from Modrinth. It
+  sends nothing else.
+- To remove it, delete this folder. The backups folder can go too, once you no
+  longer need Undo.

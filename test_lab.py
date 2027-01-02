@@ -1,4 +1,4 @@
-"""Tests for auto-tune, the bad mod finder and the version mover. The game itself is replaced by a stand-in."""
+"""Tests for auto-tune and the bad mod finder. The game itself is replaced by a stand-in."""
 import json
 import struct
 import time
