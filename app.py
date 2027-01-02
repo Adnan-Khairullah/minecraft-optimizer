@@ -20,7 +20,7 @@ TOKEN = secrets.token_urlsafe(24)
 scans = {}  # instance path -> last scan, so the page can only send ids, never file edits
 work = threading.Lock()  # one scan, apply or undo at a time
 status = {"text": ""}
-job = None  # the running or last auto-tune, search or build
+job = None  # the running or last auto-tune or search
 
 
 def view(r):
@@ -172,7 +172,13 @@ def already_open():
 
 
 def browser():
-    """Edge comes with Windows 10 and 11. Chrome can show a page as a plain window too."""
+    """Edge or Chrome, which can show a page as a plain window. None if Firefox is the default: it can only open a tab."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice") as key:
+            if winreg.QueryValueEx(key, "ProgId")[0].startswith("Firefox"):
+                return None
+    except OSError:  # no default chosen
+        pass
     for exe in ("msedge.exe", "chrome.exe"):
         for root in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
             try:
@@ -189,12 +195,17 @@ def show(url):
     if exe:
         # its own profile keeps the window apart from the user's browser, so its process ends with the window
         profile = opt.BACKUPS / "window"
+        # Windows may set this for programs it doesn't know. Edge then restarts itself, which looks like a closed window
+        env = {k: v for k, v in os.environ.items() if k != "__COMPAT_LAYER"}
         subprocess.run([exe, f"--app={url}", f"--user-data-dir={profile}", "--window-size=1280,900", "--no-first-run",
-                        "--no-default-browser-check", "--disable-background-mode", "--disable-sync", "--disable-extensions"])
+                        "--no-default-browser-check", "--disable-background-mode", "--disable-sync", "--disable-extensions"], env=env)
         return
     webbrowser.open(url)
-    while time.time() - Handler.seen < 900:  # an ordinary tab: stop 15 minutes after it was last used
+    left = 180  # an open tab calls every minute: stop 15 minutes after the last call, not counting time the PC was asleep
+    while left:
+        seen = Handler.seen
         time.sleep(5)
+        left = left - 1 if Handler.seen == seen else 180
 
 
 def main():

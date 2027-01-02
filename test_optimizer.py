@@ -437,6 +437,33 @@ class Web(Base):
         with mock.patch.object(app, "PORT", 1):
             self.assertFalse(app.already_open())
 
+    def test_edge_is_not_told_to_restart_itself(self):
+        # with this variable Edge starts a second process and ends the first, which looks like a closed window
+        with mock.patch.dict(os.environ, {"__COMPAT_LAYER": "DetectorsAppHealth"}), mock.patch.object(app, "browser", lambda: "msedge.exe"), \
+                mock.patch("subprocess.run") as run:
+            app.show("http://127.0.0.1:1/")
+        self.assertNotIn("__COMPAT_LAYER", run.call_args[1]["env"])
+        self.assertIn("PATH", run.call_args[1]["env"])
+
+    def test_firefox_is_used_when_it_is_the_default(self):
+        with mock.patch("winreg.OpenKey"), mock.patch("winreg.QueryValue", return_value=__file__):
+            with mock.patch("winreg.QueryValueEx", return_value=("FirefoxURL-308046B0AF4A39CB", 1)):
+                self.assertIsNone(app.browser())
+            with mock.patch("winreg.QueryValueEx", return_value=("MSEdgeHTM", 1)):
+                self.assertEqual(app.browser(), __file__)
+
+    def test_a_tab_in_use_keeps_the_program_running(self):
+        naps = []
+
+        def nap(_):
+            naps.append(1)
+            if len(naps) == 100:
+                app.Handler.seen += 1  # the page called
+        with mock.patch.object(app, "browser", lambda: None), mock.patch("webbrowser.open"), mock.patch("time.sleep", nap), \
+                mock.patch.object(app.Handler, "seen", 0):  # an old time, as after the PC was asleep
+            app.show("http://127.0.0.1:1/")
+        self.assertEqual(len(naps), 280)  # 15 minutes counted again from the call
+
     def test_other_websites_are_refused(self):
         self.assertEqual(self.post("/api/instances", {}, **{"X-Token": "wrong"})[0], 403)
         self.assertEqual(self.post("/api/instances", {}, Host="evil.example")[0], 403)

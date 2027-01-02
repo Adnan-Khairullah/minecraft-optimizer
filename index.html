@@ -41,7 +41,7 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; text-wrap: balance; }
 .tabs button:hover { color: var(--chalk); background: var(--rock); }
 .tabs button[aria-selected=true] { color: var(--chalk); background: var(--rock); box-shadow: inset 0 4px 0 var(--emerald); }
 
-/* auto-tune, new version, find bad mod */
+/* auto-tune, find bad mod */
 #lab { display: block; max-width: 1044px; margin: 0; }
 #lab h2 { font-size: 26px; } #lab > p { color: var(--dust); max-width: 68ch; margin-top: 8px; overflow-wrap: anywhere; } #lab > p.warn { color: var(--gold); } #lab > p.fine { color: var(--emerald); } #lab > p + h2 { margin-top: 16px; }
 #lab .acts { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 22px; }
@@ -403,7 +403,8 @@ setInterval(async () => { // notice when the game is closed
   if (!data || busy || document.hidden || tab !== "fix") return;
   try { const now = await api("running", { path: data.path }); if (!busy && now.join() !== open.join()) { open = now; bar(); } } catch (e) { note(e.message, "bad"); $("go").disabled = true; }
 }, 5000);
-/* ---- auto-tune, new version, find bad mod ---- */
+setInterval(() => api("status").catch(() => {}), 60000); // tells the program that this tab is still open
+/* ---- auto-tune, find bad mod ---- */
 let picks = new Set();
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => openTab(b.dataset.tab));
 function openTab(name) {
@@ -506,6 +507,7 @@ function badPage(j) {
       return el("li", {}, el("label", { className: "gain" }, box, el("div", {}, el("h3", { textContent: f.title }), p(f.why + (f.update ? ` Version ${f.update.version} is out, which may fix it.` : ""))), el("span"), el("span")));
     })), el("div", { className: "acts" }, applyPicks("Switch off what is ticked"))) : null, ...form];
 }
+
 function card(r) { // a picture to send to friends
   const c = el("canvas", { width: 1200, height: 675 }), g = c.getContext("2d"), rnd = random(11), rock = el("canvas", { width: 200, height: 120 }), rg = rock.getContext("2d");
   for (let y = 0; y < 15; y++) for (let x = 0; x < 25; x++) rockTile(rg, x * 8, y * 8, rnd);
